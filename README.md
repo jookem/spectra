@@ -76,6 +76,9 @@ Around forty scenes across three renderer classes:
   rings, Droste log-polar rings, Chladni plate modes, quasicrystal waves,
   z^d + c Julia sets, star rosettes on the Flower of Life, a hyperbolic disk
   tiling), plus Spirograph and Field–Golubitsky symmetric chaos.
+- **Procedural landscapes** — Sky Island (raymarched fBm mountains with
+  ridged noise and lakes on a floating disc of rock) and Reaction-Diffusion
+  (Gray-Scott chemistry on a torus, from spots and coral to mazes and waves).
 - **Canvas** scenes — Spectrum Mesh, Shorebreak, Disco Robot.
 
 All of them read the same audio bands and the same parameter set, so a cue

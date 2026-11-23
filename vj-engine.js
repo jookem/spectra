@@ -2330,6 +2330,58 @@ float surfShell(vec3 pa, float z, float sc, float fo, float mr, int N, out float
   return dm/stretch*0.8;
 }
 
+// Sky Island (53). A disc of fBm terrain floating in the void: a height field
+// on top, a jagged rock cone underneath, clipped to a ragged rim. Peaks
+// (Morph) scales the relief, Ridges (Cst A) blends smooth noise into ridged
+// noise (1-|2n-1|)^2, the knife-edge crests of eroded ranges; Water (Cst B)
+// floods the hollows as flat lakes; Erosion (Cst C) warps the domain so the
+// ranges bend and braid. Octaves stop at the pixel (gLod), so distant slopes
+// render smooth instead of as speckle. The field is not a true distance (a
+// height field's slope can be steep), so the step is scaled to stay safe.
+float island(vec3 p,out float trap){
+  vec2 x=p.xz;
+  float r=length(x);
+  vec2 wv=vec2(noise(x*1.7+3.1),noise(x*1.7-5.3))-0.5;
+  x+=wv*uCC*0.8;
+  float f=3.1, a=0.5, h=0.0, an=0.0;
+  int N=int(clamp(2.6*fi()+1.0,3.0,7.0));
+  mat2 m2=mat2(0.8,-0.6,0.6,0.8);
+  vec2 q=x*f+vec2(4.7,1.3);
+  for(int i=0;i<7;i++){
+    if(i>=N) break;
+    if(gLod>0.0 && i>1 && gLod*f>0.3) break;
+    float n=noise(q);
+    float rn=1.0-abs(n*2.0-1.0); rn*=rn;
+    h+=a*mix(n,rn,uCA); an+=a;
+    q=m2*q*2.03+vec2(1.7,9.2); f*=2.03; a*=0.5;
+  }
+  h/=max(an,1e-4);
+  // Raised to a power: sharp peaks over broad flat valleys, where lakes pool.
+  h=pow(clamp(h,0.0,1.0),1.7);
+  float rim=0.86+0.14*noise(x*2.6+7.0);
+  float fall=clamp(1.0-r/rim,0.0,1.0);
+  float shape=smoothstep(0.0,0.32,fall);
+  float peaks=mix(0.18,0.8,uMorph)*(1.0+uBass*uReact*0.12);
+  float top=0.02+(h-0.22)*peaks*shape-(1.0-shape)*0.08;
+  // Lakes only inside the rim, so water never sheets off the edge.
+  // The water line is a terrain height (h below hw floods), on the full-height
+  // plateau only: past the shoulder the ground falls away to the rim and a
+  // level set there would be a moat, not lakes.
+  float inl=step(0.4,fall);
+  float wl=0.02+(mix(0.03,0.3,uCB)-0.22)*peaks;
+  float lake=inl*step(top,wl);
+  top=max(top,mix(top,wl,inl));
+  float bot=-0.1-0.9*pow(fall,0.75)*(0.75+0.5*noise(x*4.3))-0.08*noise(x*11.0)*fall;
+  float d=max(p.y-top,bot-p.y);
+  d=max(d,r-rim);
+  // Value steps on one hue: underside darkest, rock and grass climbing toward
+  // the accent with height, lakes half a palette period off as the complement.
+  float ht=clamp((p.y+0.25)/0.9,0.0,1.0);
+  trap=p.y<bot+0.02 ? 0.02*fall : 0.04+0.12*ht;
+  if(lake>0.5 && p.y>wl-0.03) trap=0.19;
+  gLv=floor(ht*4.0); gLvN=4.0;
+  return d*0.42;
+}
 // Uncapped distance from the last map() call. With Repeat on, map() caps the
 // step at each cell wall; glow measured on the capped value lit every wall and
 // drew the cell grid into the fog.
@@ -2532,6 +2584,13 @@ float map(vec3 p,out float trap){
     p.xz*=rot(uTime*0.03*uSpeed*uSpin);
     p.yz*=rot(0.6155); p.xz*=rot(0.7854);
     return cathedral(p,trap);
+  } else if(uMode==53){
+    // Tipped a little toward the camera so the default orbit looks down
+    // across the ranges rather than edge-on at the rim.
+    p.xz*=rot(uTime*0.035*uSpeed*uSpin);
+    p.yz*=rot(0.34);
+    p.y+=0.02;
+    return island(p,trap);
   } else if(uMode==42){
     p.xz*=rot(uTime*0.035*uSpeed*uSpin);
     p.yz*=rot(uTime*0.022*uSpeed*uSpin);
@@ -2715,6 +2774,7 @@ vec3 render3(vec2 uv){
   else if(uMode==43){dfar=7.2;}   // DNA field: the center helix whole, the field behind it
   else if(uMode==44){dfar=9.6;}   // Romanesco: the whole head in frame
   else if(uMode==45){dfar=9.0;}   // Cathedral: the whole box at zoom 0, the arcades by default
+  else if(uMode==53){dfar=5.2;}   // Sky Island: the whole disc, rim to rim
   else {dfar=4.85;}
 #ifdef NORM3D
   // Every bounded object is normalized to the Mandelbulb's box (see _NORM), so
@@ -5430,7 +5490,7 @@ void main(){
   // Every 3D preset mode must be listed. DNA Field, Romanesco and Cathedral
   // (43-45) were missing, so the clearance pass wrote a color instead of the
   // push's float bits and the frame decoded it as a push of ~1e38: black.
-  bool is3 = (uMode<=5) || (uMode>=12 && uMode<=16) || (uMode>=30 && uMode<=36) || (uMode>=41 && uMode<=45);
+  bool is3 = (uMode<=5) || (uMode>=12 && uMode<=16) || (uMode>=30 && uMode<=36) || (uMode>=41 && uMode<=45) || uMode==53;
   // Text in the flat families is not drawn on top of the picture — it deforms
   // it. Pushing the sampling point along the field's gradient makes every
   // stripe, rib and filament bend around the letterforms, so the type is
@@ -5719,7 +5779,11 @@ const PRESETS = [
   {name:'Rosette',       grp:'MND', kind:'2D',  mode:51, p:{morph:0.27,detail:0.5,speed:0.45,zoom:0,hue:0.3,ca:0.4,cb:0.45,cc:0.35,iter:0.5}},
   {name:'Hyperbolic',    grp:'MND', kind:'2D',  mode:52, p:{morph:0.33,detail:0.5,speed:0.45,zoom:0,hue:0.66,ca:0.6,cb:0.5,cc:0.3,iter:0.6}},
   {name:'Spirograph',    grp:'MND', kind:'2DC', mode:121,p:{morph:0.4,detail:0.5,speed:0.5,zoom:0.5,hue:0.1,ca:0.6,cb:0.4,cc:0.5,iter:0.5}},
-  {name:'Symmetric Chaos',grp:'MND',kind:'2DC', mode:122,p:{morph:0.3,detail:0.5,speed:0.35,zoom:0.5,hue:0.75,ca:0.2,cb:0.45,cc:0.85,iter:0.3}}
+  {name:'Symmetric Chaos',grp:'MND',kind:'2DC', mode:122,p:{morph:0.3,detail:0.5,speed:0.35,zoom:0.5,hue:0.75,ca:0.2,cb:0.45,cc:0.85,iter:0.3}},
+  // Procedural landscapes: a 3D floating island and a 2D reaction-diffusion
+  // field simulated on the canvas.
+  {name:'Sky Island',    grp:'SCN', kind:'3D',  mode:53, p:{morph:0.5,detail:0.6,speed:0.4,zoom:0.42,hue:0.3,ca:0.6,cb:0.45,cc:0.4,iter:0.55}},
+  {name:'Reaction-Diffusion',grp:'SCN',kind:'2DC',mode:123,p:{morph:0.35,detail:0.5,speed:0.5,zoom:0.5,hue:0.55,ca:0.5,cb:0.4,cc:0.5,iter:0.5}}
 ];
 
 const SLIDER_DEFS = [
@@ -6048,7 +6112,7 @@ const _frag2D = m => {
 };
 const FRAG_SYN = _HEAD + _BS + _VID + _tail('synth(uv,uMode-22)');
 const FAM_OF = m => m>=90 ? 'can'
-  : (m<=5 || (m>=12 && m<=16) || (m>=30 && m<=36) || m===41 || m===42 || m===43 || m===44 || m===45) ? ('3d:'+m)
+  : (m<=5 || (m>=12 && m<=16) || (m>=30 && m<=36) || m===41 || m===42 || m===43 || m===44 || m===45 || m===53) ? ('3d:'+m)
   : (m>=22 && m<30 ? 'syn:'+(m-22) : '2d:'+(_2D_PATH(m)[2] || _2D_PATH(m)[0]));
 // Drop every function main() can never reach. Each program carries the whole
 // helper library (every family's estimator, every 2D shader), and on Windows the

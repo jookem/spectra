@@ -3448,7 +3448,7 @@ class Component extends DCLogic {
                 99:'drawLorenz', 100:'drawThomas', 101:'drawSwirl', 102:'drawHole',
                 103:'drawRobot', 104:'drawAizawa', 105:'drawFlameSpiral', 106:'drawFlameDragon',
                 107:'drawFlameFern', 108:'drawFlameGalaxy', 109:'drawDriveIn', 110:'drawCity', 111:'drawTVWall', 112:'drawMirage', 113:'drawFrames', 114:'drawPool', 115:'drawWarp', 116:'drawSphere',
-                117:'drawQuadMap', 118:'drawClifford', 119:'drawHalvorsen', 120:'drawRossler', 121:'drawSpiro', 122:'drawIcon'}[mode];
+                117:'drawQuadMap', 118:'drawClifford', 119:'drawHalvorsen', 120:'drawRossler', 121:'drawSpiro', 122:'drawIcon', 123:'drawRD'}[mode];
     if(!fn || typeof this[fn]!=='function') return;
     const keepMesh=this.MESH, keepEff=this.eff, keepStat=this.meshStatRef;
     try{
@@ -4896,7 +4896,8 @@ class Component extends DCLogic {
       51:{morph:'Points', detail:'Stars', ca:'Sharpness', cb:'Flower', cc:'Line', iter:'Lattice'},
       52:{morph:'Sides', detail:'Petals', ca:'Center', cb:'Flow', cc:'Line', iter:'Depth'},
       121:{morph:'Gears', detail:'Line', ca:'Pen', cb:'Bloom', cc:'Layers', iter:'Draw', spinr:'Spread', lite:'Breath'},
-      122:{morph:'Wobble', ca:'Icon', cb:'Bloom', cc:'Trail', detail:'Exposure', iter:'Cycle', spinr:'Spread', lite:'Stretch\u2194Radius'}
+      122:{morph:'Wobble', ca:'Icon', cb:'Bloom', cc:'Trail', detail:'Exposure', iter:'Cycle', spinr:'Spread', lite:'Stretch\u2194Radius'},
+      123:{morph:'Pattern', detail:'Contours', ca:'Grain', cb:'Seeds', cc:'Relief', iter:'Drift', spinr:'Spread', lite:'Pulse'}
     };
     if(MND[mode]) return MND[mode];
     // Injected fill-ins (see _fillFor in the engine): where an estimator ignores
@@ -4940,6 +4941,7 @@ class Component extends DCLogic {
       43:{morph:'Twist', ca:'Groove', cb:'Spacing', cc:'Thickness', iter:'Levels', detail:'Fog', spinr:'Glow'},
       44:{morph:'Florets', ca:'Height', cb:'Droop', cc:'Grow', iter:'Levels', detail:'Fog', spinr:'Glow'},
       45:{morph:'Scale', ca:'Inner R', cb:'Fold', cc:'Twist', detail:'Fog', spinr:'Glow', iter:'Iterations'},
+      53:{morph:'Peaks', ca:'Ridges', cb:'Water', cc:'Erosion', detail:'Fog', spinr:'Glow', iter:'Octaves'},
       18:{morph:'Memory', ca:'c re', cb:'c im', cc:'Stripe', detail:'Edge'},
       20:{morph:'Orbit', ca:'c re', cb:'c im', cc:'Stripe', detail:'Edge'},
       21:{morph:'c drift', ca:'c re', cb:'c im', cc:'Stripe', detail:'Edge'},
@@ -5083,7 +5085,9 @@ class Component extends DCLogic {
       51:['Rosette','{n} stars, alternate ones turned π/n,  circles on a hex lattice','interlaced stars over the Flower of Life; fill steps with how many stars contain the point'],
       52:['Hyperbolic disk','invert in n circles |z − sec(π/n)| = tan(π/n) and a center circle','a tiling of the Poincaré disk, flowing under z → (z − b)/(1 − b̄z)'],
       121:['Spirograph','x = (R−r) cos t + d cos((R−r)t/r),  y = (R−r) sin t − d sin((R−r)t/r)','hypotrochoids; r/R = a/b closes after a turns with b-fold symmetry'],
-      122:['Symmetric chaos','z ← (λ + α|z|² + β Re(zⁿ) + iω) z + γ z̄ⁿ⁻¹','Field and Golubitsky icons: chaotic, yet exactly n-fold symmetric; Cycle steps through them']
+      122:['Symmetric chaos','z ← (λ + α|z|² + β Re(zⁿ) + iω) z + γ z̄ⁿ⁻¹','Field and Golubitsky icons: chaotic, yet exactly n-fold symmetric; Cycle steps through them'],
+      123:['Reaction-diffusion','∂u/∂t = Dᵤ∇²u − uv² + f(1 − u),  ∂v/∂t = Dᵥ∇²v + uv² − (f + k)v','Gray-Scott: two chemicals, one feeding on the other; feed f and kill k pick spots, coral, mazes or waves'],
+      53:['Sky island','h = Σ aᵢ·mix(n, (1 − |2n − 1|)², ridges)(2.03ⁱ x),  top = h^1.7 · peaks','fBm mountains on a floating disc of rock; ridged noise for knife-edge crests, lakes where the valleys fall below the water line'],
     };
     return F[mode] || null;
   }
@@ -5092,7 +5096,7 @@ class Component extends DCLogic {
   canvasMode(){
     if(!this.E) return null;
     const m = this.E.PRESETS[this.state.preset].mode;
-    const T={90:'mesh',91:'outrun',92:'code',93:'pipe',94:'shore',95:'pascal',96:'chaos',97:'lerpgon',98:'bird',99:'lorenz',100:'thomas',101:'swirl',102:'hole',103:'robot',104:'aizawa',105:'flame',106:'flame',107:'flame',108:'flame',109:'drivein',110:'city',111:'tvwall',112:'mirage',113:'frames',114:'pool',115:'warp',116:'sphere',117:'quad',118:'cliff',119:'halvorsen',120:'rossler',121:'spiro',122:'icon'};
+    const T={90:'mesh',91:'outrun',92:'code',93:'pipe',94:'shore',95:'pascal',96:'chaos',97:'lerpgon',98:'bird',99:'lorenz',100:'thomas',101:'swirl',102:'hole',103:'robot',104:'aizawa',105:'flame',106:'flame',107:'flame',108:'flame',109:'drivein',110:'city',111:'tvwall',112:'mirage',113:'frames',114:'pool',115:'warp',116:'sphere',117:'quad',118:'cliff',119:'halvorsen',120:'rossler',121:'spiro',122:'icon',123:'rd'};
     return T[m] || null;
   }
   meshScene(){ return this.canvasMode()==='mesh'; }
@@ -5366,6 +5370,7 @@ class Component extends DCLogic {
     if(cm==='rossler'){ this.drawRossler(ctx,W,H,tick); this.drawCanvasText(ctx,W,H); return; }
     if(cm==='spiro'){ this.drawSpiro(ctx,W,H,tick); this.drawCanvasText(ctx,W,H); return; }
     if(cm==='icon'){ this.drawIcon(ctx,W,H,tick); this.drawCanvasText(ctx,W,H); return; }
+    if(cm==='rd'){ this.drawRD(ctx,W,H,tick); this.drawCanvasText(ctx,W,H); return; }
     const G=this.meshGeom(W,H);
     const row=M.prev;
 
@@ -9622,6 +9627,152 @@ class Component extends DCLogic {
   // symmetry. Layers are further gears from the same table at smaller sizes,
   // each turned a little; the pen draws its curve in, holds, and starts over.
   SPIRO_GEARS = [[2,5],[3,7],[3,8],[4,9],[5,11],[5,12],[7,15],[5,13],[7,16],[7,18],[9,20],[11,24]];
+  // Reaction-Diffusion (123). Gray-Scott on a torus, the Karl Sims form:
+  //   u' = u + (Du lap u - u v^2 + f (1 - u)) dt,  v' = v + (Dv lap v + u v^2 - (f + k) v) dt
+  // with Du = 1, Dv = 0.5, dt = 1 and the 9-point Laplacian (0.2 edges, 0.05
+  // corners). Feed f and kill k choose the regime; Pattern walks a path through
+  // the named ones below, Drift circles the chosen point slowly so the field
+  // keeps reorganizing instead of freezing. Beats drop seeds of v. The grid
+  // wraps, so Zoom out tiles it with no seam.
+  RD_REGIMES = [
+    ['Mitosis',0.0367,0.0649], ['Spots',0.030,0.062], ['Coral',0.0545,0.062],
+    ['Mazes',0.029,0.057], ['Holes',0.039,0.058], ['Worms',0.078,0.061],
+    ['Waves',0.014,0.045], ['Chaos',0.026,0.051]
+  ];
+  rdInit(S,gw,gh,old){
+    const n=gw*gh;
+    S.gw=gw; S.gh=gh;
+    S.u=new Float32Array(n); S.v=new Float32Array(n);
+    S.u2=new Float32Array(n); S.v2=new Float32Array(n);
+    if(old){
+      // Resample the running field, so a Grain change rescales the pattern
+      // rather than wiping it.
+      for(let y=0;y<gh;y++){ const oy=Math.min(old.gh-1,Math.floor(y*old.gh/gh));
+        for(let x=0;x<gw;x++){ const o=oy*old.gw+Math.min(old.gw-1,Math.floor(x*old.gw/gw)), i=y*gw+x; S.u[i]=old.u[o]; S.v[i]=old.v[o]; } }
+    } else {
+      S.u.fill(1);
+      for(let k=0;k<14;k++) this.rdSeed(S,Math.random()*gw,Math.random()*gh,2+Math.random()*5);
+    }
+    S.img=null;
+  }
+  rdSeed(S,cx,cy,r){
+    const gw=S.gw, gh=S.gh, r2=r*r, R=Math.ceil(r);
+    for(let dy=-R;dy<=R;dy++) for(let dx=-R;dx<=R;dx++){
+      if(dx*dx+dy*dy>r2) continue;
+      const x=((Math.floor(cx)+dx)%gw+gw)%gw, y=((Math.floor(cy)+dy)%gh+gh)%gh, i=y*gw+x;
+      S.v[i]=1; S.u[i]=0.5;
+    }
+  }
+  rdStep(S,f,k){
+    const gw=S.gw, gh=S.gh, u=S.u, v=S.v, U=S.u2, V=S.v2, fk=f+k;
+    for(let y=0;y<gh;y++){
+      const ym=(y===0?gh-1:y-1)*gw, y0=y*gw, yp=(y===gh-1?0:y+1)*gw;
+      for(let x=0;x<gw;x++){
+        const xm=x===0?gw-1:x-1, xp=x===gw-1?0:x+1, i=y0+x;
+        const uc=u[i], vc=v[i];
+        const lu=0.2*(u[y0+xm]+u[y0+xp]+u[ym+x]+u[yp+x])+0.05*(u[ym+xm]+u[ym+xp]+u[yp+xm]+u[yp+xp])-uc;
+        const lv=0.2*(v[y0+xm]+v[y0+xp]+v[ym+x]+v[yp+x])+0.05*(v[ym+xm]+v[ym+xp]+v[yp+xm]+v[yp+xp])-vc;
+        const r=uc*vc*vc;
+        let nu=uc+lu-r+f*(1-uc), nv=vc+0.5*lv+r-fk*vc;
+        U[i]=nu<0?0:(nu>1?1:nu); V[i]=nv<0?0:(nv>1?1:nv);
+      }
+    }
+    S.u=U; S.v=V; S.u2=u; S.v2=v;
+  }
+  drawRD(ctx,W,H,tick){
+    const A=this.a||{}, e=this.eff||{};
+    const g=k=>e[k]==null?0.5:e[k];
+    const bass=A.bass||0, high=A.high||0, beat=A.beat||0;
+    const adv=this.state.auto!==false;
+    const V=this.canvasView(W,H);
+    const S=this._rd||(this._rd={gw:0,gh:0,pb:0,t:0});
+    // Grain: three grid sizes. A finer grid makes the same chemistry draw
+    // smaller cells on screen.
+    const gwN=[128,176,240][Math.min(2,Math.floor(g('ca')*3))];
+    const gw=gwN, gh=Math.max(48,Math.round(gwN*Math.min(1,H/Math.max(1,W))));
+    if(S.gw!==gw || S.gh!==gh) this.rdInit(S,gw,gh,S.u?{gw:S.gw,gh:S.gh,u:S.u,v:S.v}:null);
+    // Regime: Pattern picks a point on the path, Drift circles it.
+    const L=this.RD_REGIMES, NR=L.length;
+    const pos=g('morph')*(NR-1), i0=Math.floor(pos), i1=Math.min(NR-1,i0+1), fr=pos-i0;
+    const t=this.clk('rdT',0.15);
+    const dr=g('iter');
+    let f=L[i0][1]+(L[i1][1]-L[i0][1])*fr, k=L[i0][2]+(L[i1][2]-L[i0][2])*fr;
+    f+=dr*0.006*Math.sin(t*0.7); k+=dr*0.0025*Math.sin(t*0.53+1.1);
+    f*=1+bass*g('lite')*0.35;
+    // Seeds on each beat; with Seeds high, a few also fall between beats so
+    // a field that has died back to blank refills.
+    if(adv){
+      if(beat>S.pb+0.3){ const n=Math.round(g('cb')*4); for(let j=0;j<n;j++) this.rdSeed(S,Math.random()*gw,Math.random()*gh,1.5+Math.random()*3.5); }
+      if(Math.random()<g('cb')*0.04) this.rdSeed(S,Math.random()*gw,Math.random()*gh,2+Math.random()*2);
+    }
+    S.pb=beat;
+    // Steps per frame from Speed, held to a time budget on weak machines.
+    if(adv){
+      const want=Math.round(2+Math.pow(g('speed'),1.5)*22), t0=performance.now(), budget=this.weakBoot?5:9;
+      for(let j=0;j<want;j++){ this.rdStep(S,f,k); if(performance.now()-t0>budget) break; }
+    }
+    // Shade. v is the pattern; Contours steps it in value on one hue (the
+    // accent), Relief lights it from its own gradient: the lit flank leans to
+    // the accent, the shaded one to the complement, as in the 3D scenes.
+    if(!S.cv || S.cv.width!==gw || S.cv.height!==gh){ S.cv=document.createElement('canvas'); S.cv.width=gw; S.cv.height=gh; S.cx=S.cv.getContext('2d'); S.img=null; }
+    if(!S.img) S.img=S.cx.createImageData(gw,gh);
+    const hue=g('hue'), spread=g('spinr')*0.2;
+    const lut=S.lut||(S.lut={a:new Float32Array(256*3),c:new Float32Array(256*3),key:''});
+    const lkey=hue.toFixed(3)+'|'+spread.toFixed(3);
+    if(lut.key!==lkey){
+      lut.key=lkey;
+      for(let j=0;j<256;j++){
+        const x=j/255;
+        const ac=this.hsl2rgb(hue+x*spread,0.8,0.04+x*0.62);
+        const cp=this.hsl2rgb(hue+0.5+x*spread,0.55,0.03+x*0.22);
+        lut.a[j*3]=ac[0]; lut.a[j*3+1]=ac[1]; lut.a[j*3+2]=ac[2];
+        lut.c[j*3]=cp[0]; lut.c[j*3+1]=cp[1]; lut.c[j*3+2]=cp[2];
+      }
+    }
+    const steps=Math.round(3+g('detail')*11), stepK=g('detail')>0.04?1:0;
+    const rel=g('cc')*9, bright=1+high*0.25+beat*0.08;
+    const v=S.v, d=S.img.data;
+    for(let y=0;y<gh;y++){
+      const ym=(y===0?gh-1:y-1)*gw, yp=(y===gh-1?0:y+1)*gw, y0=y*gw;
+      for(let x=0;x<gw;x++){
+        const i=y0+x;
+        let a=Math.min(1,v[i]*2.6);
+        if(stepK){ const q=Math.floor(a*steps)/steps; a=a+(q-a)*0.75; }
+        const gx=v[y0+(x===gw-1?0:x+1)]-v[y0+(x===0?gw-1:x-1)], gy=v[yp+x]-v[ym+x];
+        const sh=Math.max(-1,Math.min(1,(gx*0.7-gy*0.7)*rel));
+        const j=Math.min(255,Math.max(0,(a*255)|0))*3;
+        const w=sh<0?-sh:0, li=1+(sh>0?sh*0.6:0);
+        const o=i*4;
+        d[o]  =Math.min(255,(lut.a[j]*(1-w)+lut.c[j]*w)*li*bright);
+        d[o+1]=Math.min(255,(lut.a[j+1]*(1-w)+lut.c[j+1]*w)*li*bright);
+        d[o+2]=Math.min(255,(lut.a[j+2]*(1-w)+lut.c[j+2]*w)*li*bright);
+        d[o+3]=255;
+      }
+    }
+    S.cx.putImageData(S.img,0,0);
+    // Fill the frame with the torus, tiled: scaled so the grid spans the
+    // frame at Zoom 0.5, turned by the canvas roll, panned by the view.
+    ctx.save();
+    ctx.globalCompositeOperation='source-over';
+    ctx.fillStyle='#05060b'; ctx.fillRect(0,0,W,H);
+    const sc=(W/gw)*V.sc;
+    const pat=ctx.createPattern(S.cv,'repeat');
+    ctx.imageSmoothingEnabled=true; ctx.imageSmoothingQuality='high';
+    ctx.translate(W*0.5+V.ox,H*0.5+V.oy);
+    ctx.rotate(V.roll||0);
+    ctx.scale(sc,sc);
+    ctx.translate(-gw*0.5,-gh*0.5);
+    ctx.fillStyle=pat;
+    const R=Math.hypot(W,H)/sc;
+    ctx.fillRect(gw*0.5-R,gh*0.5-R,R*2,R*2);
+    ctx.restore();
+    this.canvasBloom(ctx,ctx.canvas,0.25+high*0.3);
+    const stEl=this.meshStatRef && this.meshStatRef.current;
+    if(stEl && (tick%16)===0){
+      const nm=fr<0.5?L[i0][0]:L[i1][0];
+      stEl.textContent=nm+' · f '+f.toFixed(4)+' k '+k.toFixed(4)+' · '+gw+'×'+gh;
+    }
+  }
   drawSpiro(ctx,W,H,tick){
     const A=this.a||{}, e=this.eff||{}, M=this.MESH;
     const g=k=>e[k]==null?0.5:e[k];
