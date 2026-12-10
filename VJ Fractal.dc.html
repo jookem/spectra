@@ -13310,9 +13310,9 @@ class Component extends DCLogic {
     const B = this.bfx;
     if(p._stage === 1 && !this._bootSync && this.pend && this.pend.p === p && B && B.mode != null
        && !(this._pextOK && this.parallelExt()) && !this.liteSettled()) return false;
-    // If the busy panel is about to show a timed fill, let it get on screen
-    // first (a couple of frames), so it is what keeps moving during the stall.
-    if(p._stage === 1 && !this._bootSync && this._busyOn && this._bdP === p && this.buildTimes()[this.buildKey(p)]
+    // Let the busy panel's timed fill get on screen first (a couple of
+    // frames), so it is what keeps moving during the stall.
+    if(p._stage === 1 && !this._bootSync && this._busyOn && this._bdP === p
        && !(p._fillT && performance.now() - p._fillT > 35)) return false;
     this.lastBuildStepT = performance.now();
     const t0 = performance.now();
@@ -13345,6 +13345,8 @@ class Component extends DCLogic {
       try{
         const ms = performance.now() - t0, T = this.buildTimes(), k = this.buildKey(p);
         T[k] = T[k] ? Math.round(T[k] * 0.5 + ms * 0.5) : Math.round(ms);
+        const rate = ms / Math.max(1, fsrc.length / 1024);
+        T._msPerKB = T._msPerKB ? +(T._msPerKB * 0.7 + rate * 0.3).toFixed(2) : +rate.toFixed(2);
         localStorage.setItem('spectra.buildMs', JSON.stringify(T));
       }catch(e){}
     } else {
@@ -16951,7 +16953,14 @@ class Component extends DCLogic {
     else if(this.upg) label = this.upg.v2 != null ? 'Rebuilding for the new setting' : 'Upgrading shading';
     else if(this.vec && !this.vec.ready) label = 'Building vector view';
     const on = !!label && this.state.mic === 'live';
-    if(on !== this._busyOn){ this._busyOn = on; el.style.display = on ? 'flex' : 'none'; this._busyT = on ? performance.now() : 0; }
+    if(on !== this._busyOn){
+      this._busyOn = on; this._busyT = on ? performance.now() : 0;
+      clearTimeout(this._busyHideTO);
+      if(on) el.style.display = 'flex';
+      // A finished build shows its bar at 100% for a moment before going away.
+      else if(this._bdP) this._busyHideTO = setTimeout(() => { if(!this._busyOn) el.style.display = 'none'; }, 450);
+      else el.style.display = 'none';
+    }
     if(on && label !== this._busyLbl){ this._busyLbl = label; const t = this.busyTextRef.current; if(t) t.textContent = label; }
     this.busyDetail(on ? (P || (this.upg && this.upg.p) || null) : null);
   }
@@ -16965,10 +16974,44 @@ class Component extends DCLogic {
     return this._bTimes;
   }
   buildKey(p){ return this.E.FAM_OF(p._mode) + (p._fast ? '|fast' : '') + ((p._safe || this._safeGL) ? '|safe' : ''); }
-  // The detail rows under the busy label. Text changes only between build
-  // steps (the steps are BUILD_GAP apart, so each change is painted before the
-  // next stall); the fill and the source scroll are CSS animations and keep
-  // running on the compositor through the stall itself.
+  // True while buildStep is holding the fragment compile back for the build
+  // preview to finish shading (see buildStep).
+  fragHeld(p){
+    const B = this.bfx;
+    return !!(p._stage === 1 && !this._bootSync && this.pend && this.pend.p === p && B && B.mode != null
+      && !(this._pextOK && this.parallelExt()) && !this.liteSettled());
+  }
+  // How far the build preview has got, 0..1: the 3D preview's four passes, or
+  // the time a 2D sketch is held for.
+  previewFrac(p){
+    const B = this.bfx;
+    if(!B || B.mode == null || B.mode !== p._mode || this.liteSettled()) return 1;
+    const L = B.L;
+    if(!L) return Math.min(1, (performance.now() - B.t0) / 1500);
+    return Math.min(1, ((L.phase || 0) + (L.k >= 0 ? 0.5 : 0)) / 4);
+  }
+  // Expected fragment compile time: this scene's last one, or failing that its
+  // size times the average rate seen on this machine.
+  fragExpectMs(p){
+    const T = this.buildTimes(), prev = T[this.buildKey(p)];
+    if(prev) return prev;
+    const kb = p._src ? p._src.length / 1024 : 60;
+    return Math.max(300, kb * (T._msPerKB || 25));
+  }
+  busyFill(pct, ms, ease){
+    const fill = this.busyFillRef.current; if(!fill) return;
+    if(pct === this._fillPct) return;
+    if(pct < (this._fillPct || 0)){ fill.style.transition = 'none'; fill.style.transform = 'scaleX(0)'; void fill.offsetWidth; }
+    this._fillPct = pct;
+    fill.style.transition = ms ? 'transform ' + Math.round(ms) + 'ms ' + (ease || 'linear') : 'none';
+    fill.style.transform = 'scaleX(' + (pct / 100).toFixed(4) + ')';
+  }
+  // The detail rows under the busy label, and the progress bar. The bar is
+  // split across the build: preview 5-30%, vertex to 33%, the fragment compile
+  // 33-88% (the long one), link 88-98%, done 100%. Text changes only between
+  // build steps (they are BUILD_GAP apart, so each change is painted before
+  // the next stall); the bar moves by CSS transitions, which the compositor
+  // keeps running through the stall itself.
   busyDetail(p){
     const steps = this.busyStepsRef.current, info = this.busyInfoRef.current, tm = this.busyTimeRef.current;
     const scan = this.busyScanRef.current, fill = this.busyFillRef.current;
@@ -16976,13 +17019,24 @@ class Component extends DCLogic {
     const now = performance.now();
     if(!p || p._stage == null){
       if(this._bdP !== null){
+        const was = this._bdP;
         this._bdP = null; this._bdKey = '';
-        steps.style.display = info.style.display = fill.style.display = 'none';
-        scan.style.display = ''; tm.textContent = '';
+        if(was){ this.busyFill(100, 180, 'ease-out'); }
+        else { steps.style.display = info.style.display = fill.style.display = 'none'; scan.style.display = ''; tm.textContent = ''; }
+      } else if(!this._busyOn && fill.style.display !== 'none' && this.busyRef.current && this.busyRef.current.style.display === 'none'){
+        steps.style.display = info.style.display = fill.style.display = 'none'; scan.style.display = ''; tm.textContent = '';
+      }
+      if(this._busyOn && fill.style.display !== 'none'){
+        // Busy with something that has no stages (the vector view): scan bar.
+        steps.style.display = info.style.display = fill.style.display = 'none'; scan.style.display = ''; tm.textContent = '';
       }
       return;
     }
-    if(this._bdP !== p){ this._bdP = p; this._bdKey = ''; p._bt0 = p._bt0 || now; }
+    if(this._bdP !== p){
+      this._bdP = p; this._bdKey = ''; p._bt0 = p._bt0 || now;
+      scan.style.display = 'none'; fill.style.display = 'block';
+      this._fillPct = null; this.busyFill(0, 0);
+    }
     // The link is submitted at stage 3; with the parallel extension the driver
     // finishes it off-thread, so stage 3 with the job still open reads as linking.
     const st = p._stage;
@@ -16999,7 +17053,7 @@ class Component extends DCLogic {
       const names = ['Vertex', 'Fragment', 'Link'];
       steps.style.display = 'flex';
       steps.innerHTML = names.map((n, i) => {
-        const done = i < cur || (i === 2 && st >= 3 && !this.pend && !this.upg);
+        const done = i < cur;
         const col = done ? 'rgba(242,243,240,0.45)' : i === cur ? 'var(--acc)' : 'rgba(242,243,240,0.25)';
         return '<span style="color:' + col + ';">' + (done ? '✓ ' : i === cur ? '▸ ' : '') + n + (i === 2 && st >= 3 ? ' (driver)' : '') + '</span>';
       }).join('<span style="color:rgba(242,243,240,0.2);">·</span>');
@@ -17011,26 +17065,28 @@ class Component extends DCLogic {
         info.textContent = lines.length.toLocaleString() + ' lines · ' + kb + ' KB · ' + mode
           + (prevMs ? ' · last ' + (prevMs / 1000).toFixed(1) + 's' : '');
       }
-      // Determinate fill for the fragment compile when this scene has been built
-      // before: started now, a frame or more ahead of the stall, it runs to 95%
-      // over the time the last compile took. A first build keeps the scan bar.
-      if(st >= 2 && fill.style.display === 'block'){
-        fill.style.transition = 'transform 200ms ease-out'; fill.style.transform = 'scaleX(1)';
-      } else if(st < 1){
-        scan.style.display = ''; fill.style.display = 'none';
+    }
+    // Progress.
+    if(st === 0) this.busyFill(3, 200);
+    else if(st === 1 && !p._fillT){
+      // Waiting on the preview (or the step gap) before the fragment compile.
+      this.busyFill(Math.round(5 + 25 * this.previewFrac(p)), 300, 'ease-out');
+      // Start the compile's fill just ahead of it (buildStep waits for this),
+      // so the compositor already has the transition when the page freezes. It
+      // runs to 88% over the expected compile time.
+      if(!this.fragHeld(p) && now - (this.lastBuildStepT || 0) >= (this.BUILD_GAP || 280) - 80){
+        p._fillT = now;
+        this.busyFill(33, 0);
+        void fill.offsetWidth;
+        this.busyFill(88, this.fragExpectMs(p));
       }
     }
-    // Determinate fill for the fragment compile when this scene has been built
-    // before. It starts just ahead of the compile (buildStep waits for it), so
-    // the compositor already has it, and runs to 95% over the last compile time.
-    // A first build keeps the scan bar.
-    if(st === 1 && prevMs && !p._fillT && now - (this.lastBuildStepT || 0) >= (this.BUILD_GAP || 280) - 80){
-      p._fillT = now;
-      scan.style.display = 'none'; fill.style.display = 'block';
-      fill.style.transition = 'none'; fill.style.transform = 'scaleX(0)';
-      void fill.offsetWidth;
-      fill.style.transition = 'transform ' + Math.round(prevMs) + 'ms linear';
-      fill.style.transform = 'scaleX(0.95)';
+    else if(st === 2) this.busyFill(Math.max(this._fillPct || 0, 90), 150, 'ease-out');
+    else if(st >= 3 && !p._linkFill){
+      // Submitted; the driver finishes the link. Creep toward 98 until it does.
+      p._linkFill = true;
+      this.busyFill(Math.max(this._fillPct || 0, 92), 150, 'ease-out');
+      setTimeout(() => { if(this._bdP === p) this.busyFill(98, 2500, 'ease-out'); }, 160);
     }
     // Elapsed since the build began. It freezes during a stall and jumps after,
     // which is itself a readout of how long that step took.
