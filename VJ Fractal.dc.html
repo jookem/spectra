@@ -33,6 +33,7 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
   @keyframes vjblink{0%,100%{opacity:1}50%{opacity:.25}}
   @keyframes vjspin{to{transform:rotate(360deg)}}
   @keyframes vjscan{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
+  @keyframes vjcode{from{transform:translateY(66px)}to{transform:translateY(-100%)}}
 </style>
 <script src="vj-engine.js?v=b72"></script>
 <script src="deep-zoom.js?v=b72"></script>
@@ -76,9 +77,19 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
     <div style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:rgba(8,9,10,0.82);border:1px solid var(--acc30);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">
       <div style="width:14px;height:14px;box-sizing:border-box;border:2px solid var(--acc30);border-top-color:var(--acc);border-radius:50%;animation:vjspin 0.8s linear infinite;will-change:transform;"></div>
       <div ref="{{ busyTextRef }}" style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#F2F3F0;white-space:nowrap;">Building shader</div>
+      <div ref="{{ busyTimeRef }}" style="font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:0.08em;color:rgba(242,243,240,0.5);white-space:nowrap;font-variant-numeric:tabular-nums;"></div>
     </div>
-    <div style="width:180px;height:2px;overflow:hidden;background:rgba(255,255,255,0.1);">
-      <div style="width:25%;height:100%;background:var(--acc);animation:vjscan 1.1s ease-in-out infinite;will-change:transform;"></div>
+    <!-- Stages, shader size, a fill timed to this scene's last compile and a
+         scroll of its own source. Everything that moves here is a CSS
+         transform, so it keeps moving while the compile freezes the page. -->
+    <div ref="{{ busyStepsRef }}" style="display:none;gap:6px;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.14em;text-transform:uppercase;white-space:nowrap;"></div>
+    <div ref="{{ busyInfoRef }}" style="display:none;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.08em;color:rgba(242,243,240,0.5);white-space:nowrap;"></div>
+    <div style="position:relative;width:220px;height:2px;overflow:hidden;background:rgba(255,255,255,0.1);">
+      <div ref="{{ busyScanRef }}" style="width:25%;height:100%;background:var(--acc);animation:vjscan 1.1s ease-in-out infinite;will-change:transform;"></div>
+      <div ref="{{ busyFillRef }}" style="position:absolute;inset:0;display:none;background:var(--acc);transform-origin:left center;transform:scaleX(0);will-change:transform;"></div>
+    </div>
+    <div ref="{{ busyCodeBoxRef }}" style="display:none;width:300px;height:66px;overflow:hidden;background:rgba(8,9,10,0.6);border-left:1px solid var(--acc30);-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);">
+      <pre ref="{{ busyCodeRef }}" style="margin:0;padding:0 8px;font-family:'JetBrains Mono',monospace;font-size:8.5px;line-height:11px;color:rgba(242,243,240,0.42);white-space:pre;will-change:transform;"></pre>
     </div>
   </div>
 
@@ -13261,6 +13272,10 @@ class Component extends DCLogic {
     const B = this.bfx;
     if(p._stage === 1 && !this._bootSync && this.pend && this.pend.p === p && B && B.mode != null
        && !(this._pextOK && this.parallelExt()) && !this.liteSettled()) return false;
+    // If the busy panel is about to show a timed fill, let it get on screen
+    // first (a couple of frames), so it is what keeps moving during the stall.
+    if(p._stage === 1 && !this._bootSync && this._busyOn && this._bdP === p && this.buildTimes()[this.buildKey(p)]
+       && !(p._fillT && performance.now() - p._fillT > 35)) return false;
     this.lastBuildStepT = performance.now();
     const t0 = performance.now();
     if(p._stage === 0){
@@ -13277,13 +13292,23 @@ class Component extends DCLogic {
       p._fs = gl.createShader(gl.FRAGMENT_SHADER);
       // Record which video build this source is (second look in or out), so
       // upgradeStep can tell a program that no longer matches the Stack chip.
-      p._vid2 = !!(this.E.getVid2 && this.E.getVid2());
-      const fsrc = this.E.FRAG_FOR(p._mode, !!p._fast, !!(p._safe || this._safeGL));
+      // The busy panel usually fetched the source already (to show its size);
+      // reuse it rather than generating it twice.
+      const fsrc = p._src || this.E.FRAG_FOR(p._mode, !!p._fast, !!(p._safe || this._safeGL));
+      if(!p._src) p._vid2 = !!(this.E.getVid2 && this.E.getVid2());
+      p._src = null; p._srcUsed = true;
       // Only the flags this source reacts to count toward its key (see flagRel).
       p._rel = this.E.flagRel ? this.E.flagRel(fsrc) : null;
       p._fk = this.E.flagKeyIn ? this.E.flagKeyIn(p._rel) : (this.E.flagKey ? this.E.flagKey() : '');
       gl.shaderSource(p._fs, fsrc); gl.compileShader(p._fs);
       p._stage = 2;
+      // Remember how long this compile held the page, for the busy panel's fill
+      // next time (see busyDetail). Smoothed so one odd build does not dominate.
+      try{
+        const ms = performance.now() - t0, T = this.buildTimes(), k = this.buildKey(p);
+        T[k] = T[k] ? Math.round(T[k] * 0.5 + ms * 0.5) : Math.round(ms);
+        localStorage.setItem('spectra.buildMs', JSON.stringify(T));
+      }catch(e){}
     } else {
       gl.attachShader(p, p._vs);
       gl.attachShader(p, p._fs);
@@ -16877,7 +16902,9 @@ class Component extends DCLogic {
   // compositor thread, so the spinner and scan bar keep moving through the
   // freeze. It is switched on as soon as a build is queued, a frame or more
   // before the first blocking step (builds are paced by BUILD_GAP).
-  busyRef = React.createRef(); busyTextRef = React.createRef();
+  busyRef = React.createRef(); busyTextRef = React.createRef(); busyTimeRef = React.createRef();
+  busyStepsRef = React.createRef(); busyInfoRef = React.createRef(); busyScanRef = React.createRef();
+  busyFillRef = React.createRef(); busyCodeBoxRef = React.createRef(); busyCodeRef = React.createRef();
   busyTick(){
     const el = this.busyRef.current; if(!el) return;
     const P = this.pend && this.pend.p;
@@ -16888,6 +16915,98 @@ class Component extends DCLogic {
     const on = !!label && this.state.mic === 'live';
     if(on !== this._busyOn){ this._busyOn = on; el.style.display = on ? 'flex' : 'none'; this._busyT = on ? performance.now() : 0; }
     if(on && label !== this._busyLbl){ this._busyLbl = label; const t = this.busyTextRef.current; if(t) t.textContent = label; }
+    this.busyDetail(on ? (P || (this.upg && this.upg.p) || null) : null);
+  }
+  // Fragment compile times, {family|variant: ms}, so the next build of the same
+  // scene can show a fill that runs for about as long as the stall will.
+  buildTimes(){
+    if(!this._bTimes){
+      try{ this._bTimes = JSON.parse(localStorage.getItem('spectra.buildMs') || '{}') || {}; }
+      catch(e){ this._bTimes = {}; }
+    }
+    return this._bTimes;
+  }
+  buildKey(p){ return this.E.FAM_OF(p._mode) + (p._fast ? '|fast' : '') + ((p._safe || this._safeGL) ? '|safe' : ''); }
+  // The detail rows under the busy label. Text changes only between build
+  // steps (the steps are BUILD_GAP apart, so each change is painted before the
+  // next stall); the fill and the source scroll are CSS animations and keep
+  // running on the compositor through the stall itself.
+  busyDetail(p){
+    const steps = this.busyStepsRef.current, info = this.busyInfoRef.current, tm = this.busyTimeRef.current;
+    const scan = this.busyScanRef.current, fill = this.busyFillRef.current;
+    const box = this.busyCodeBoxRef.current, code = this.busyCodeRef.current;
+    if(!steps || !info || !tm || !scan || !fill || !box || !code) return;
+    const now = performance.now();
+    if(!p || p._stage == null){
+      if(this._bdP !== null){
+        this._bdP = null; this._bdKey = '';
+        steps.style.display = info.style.display = box.style.display = fill.style.display = 'none';
+        scan.style.display = ''; tm.textContent = ''; code.textContent = ''; code.style.animation = '';
+      }
+      return;
+    }
+    if(this._bdP !== p){ this._bdP = p; this._bdKey = ''; p._bt0 = p._bt0 || now; }
+    // The link is submitted at stage 3; with the parallel extension the driver
+    // finishes it off-thread, so stage 3 with the job still open reads as linking.
+    const st = p._stage;
+    const cur = st >= 2 ? 2 : st;
+    const prevMs = this.buildTimes()[this.buildKey(p)];
+    // Fetch the fragment source once, ahead of its compile, to show its size and
+    // scroll it. buildStep uses this same string.
+    if(st === 1 && p._src == null && !p._srcUsed && this.E.FRAG_FOR){
+      try{ p._vid2 = !!(this.E.getVid2 && this.E.getVid2()); p._src = this.E.FRAG_FOR(p._mode, !!p._fast, !!(p._safe || this._safeGL)); }catch(e){ p._src = ''; }
+    }
+    const key = st + '|' + (p._src ? 1 : 0);
+    if(key !== this._bdKey){
+      this._bdKey = key;
+      const names = ['Vertex', 'Fragment', 'Link'];
+      steps.style.display = 'flex';
+      steps.innerHTML = names.map((n, i) => {
+        const done = i < cur || (i === 2 && st >= 3 && !this.pend && !this.upg);
+        const col = done ? 'rgba(242,243,240,0.45)' : i === cur ? 'var(--acc)' : 'rgba(242,243,240,0.25)';
+        return '<span style="color:' + col + ';">' + (done ? '✓ ' : i === cur ? '▸ ' : '') + n + (i === 2 && st >= 3 ? ' (driver)' : '') + '</span>';
+      }).join('<span style="color:rgba(242,243,240,0.2);">·</span>');
+      if(p._src){
+        const lines = p._src.split('\n');
+        const kb = Math.round(p._src.length / 1024);
+        const mode = p._safe || this._safeGL ? 'safe build' : p._fast ? 'fast shading' : 'full shading';
+        info.style.display = 'block';
+        info.textContent = lines.length.toLocaleString() + ' lines · ' + kb + ' KB · ' + mode
+          + (prevMs ? ' · last ' + (prevMs / 1000).toFixed(1) + 's' : '');
+        if(!code.textContent){
+          // The code itself, comments and blank lines dropped, capped so the
+          // node stays small. One pass over it takes about 6s.
+          const body = lines.map(s => s.replace(/\/\/.*$/, '').replace(/\s+$/, '')).filter(s => s.trim()).slice(0, 700);
+          code.textContent = body.join('\n');
+          code.style.animation = 'vjcode ' + Math.max(4, body.length * 0.012).toFixed(1) + 's linear infinite';
+          box.style.display = 'block';
+        }
+      }
+      // Determinate fill for the fragment compile when this scene has been built
+      // before: started now, a frame or more ahead of the stall, it runs to 95%
+      // over the time the last compile took. A first build keeps the scan bar.
+      if(st >= 2 && fill.style.display === 'block'){
+        fill.style.transition = 'transform 200ms ease-out'; fill.style.transform = 'scaleX(1)';
+      } else if(st < 1){
+        scan.style.display = ''; fill.style.display = 'none';
+      }
+    }
+    // Determinate fill for the fragment compile when this scene has been built
+    // before. It starts just ahead of the compile (buildStep waits for it), so
+    // the compositor already has it, and runs to 95% over the last compile time.
+    // A first build keeps the scan bar.
+    if(st === 1 && prevMs && !p._fillT && now - (this.lastBuildStepT || 0) >= (this.BUILD_GAP || 280) - 80){
+      p._fillT = now;
+      scan.style.display = 'none'; fill.style.display = 'block';
+      fill.style.transition = 'none'; fill.style.transform = 'scaleX(0)';
+      void fill.offsetWidth;
+      fill.style.transition = 'transform ' + Math.round(prevMs) + 'ms linear';
+      fill.style.transform = 'scaleX(0.95)';
+    }
+    // Elapsed since the build began. It freezes during a stall and jumps after,
+    // which is itself a readout of how long that step took.
+    const s = ((now - p._bt0) / 1000).toFixed(1) + 's';
+    if(tm.textContent !== s && now - (this._bdTT || 0) > 90){ this._bdTT = now; tm.textContent = s; }
   }
   frameBody = (t) => {
     try{ this.busyTick(); }catch(e){}
@@ -19121,7 +19240,9 @@ class Component extends DCLogic {
       repOn: !!(s.camRep||0),
       // 3D lattices and the 2D frame wall both read the strip; canvas scenes do not.
       repStripOn: !!(s.camRep||0) && (()=>{ try{ const p=this.E.PRESETS[s.preset]; return !!p && p.kind!=='2DC' && String(this.E.FAM_OF(p.mode)).slice(0,3)!=='syn'; }catch(e){ return false; } })(),
-      busyRef: this.busyRef, busyTextRef: this.busyTextRef,
+      busyRef: this.busyRef, busyTextRef: this.busyTextRef, busyTimeRef: this.busyTimeRef,
+      busyStepsRef: this.busyStepsRef, busyInfoRef: this.busyInfoRef, busyScanRef: this.busyScanRef,
+      busyFillRef: this.busyFillRef, busyCodeBoxRef: this.busyCodeBoxRef, busyCodeRef: this.busyCodeRef,
       lookFlex: (this.E && (this.E.PRESETS[s.preset]||{}).kind === '3D') ? '2 1 144px' : '4 1 288px',
       ...(()=>{ const vs = this.vecCfg && this.vecCfg().style; const n = (vs ? 5 : 3) + 1 + ((s.camView||0)===3 ? 1 : 0); return {
         // One column per visible control at the same cell width as every
