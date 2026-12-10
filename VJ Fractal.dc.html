@@ -33,7 +33,7 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
   @keyframes vjblink{0%,100%{opacity:1}50%{opacity:.25}}
   @keyframes vjspin{to{transform:rotate(360deg)}}
   @keyframes vjscan{0%{transform:translateX(-100%)}100%{transform:translateX(400%)}}
-  @keyframes vjcode{from{transform:translateY(66px)}to{transform:translateY(-100%)}}
+  @keyframes vjcode{from{transform:translateY(100vh)}to{transform:translateY(-100%)}}
 </style>
 <script src="vj-engine.js?v=b73"></script>
 <script src="deep-zoom.js?v=b73"></script>
@@ -71,6 +71,15 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
   <input ref="{{ vidFileRef }}" type="file" accept="video/*" multiple="multiple" onChange="{{ vidFileChange }}" style="display:none;" />
   <input ref="{{ vidDirRef }}" type="file" webkitdirectory="" directory="" multiple="multiple" onChange="{{ vidFileChange }}" style="display:none;" />
   <canvas ref="{{ buildCanvasRef }}" style="position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none;z-index:11;visibility:{{ localVis }};"></canvas>
+  <!-- Build overlay, three layers at one z-index: the held frame and its dimming
+       (above), the incoming shader source scrolling, then the preview fractal,
+       whose empty pixels are transparent so the code shows around it. The
+       scroll is a CSS transform, so it keeps moving while the compile freezes
+       the page. -->
+  <div ref="{{ buildCodeRef }}" style="position:absolute;inset:0;display:none;pointer-events:none;z-index:11;overflow:hidden;visibility:{{ localVis }};-webkit-mask-image:linear-gradient(transparent,#000 14%,#000 80%,transparent);mask-image:linear-gradient(transparent,#000 14%,#000 80%,transparent);">
+    <pre style="margin:0;padding:0 6vw;font-family:'JetBrains Mono',monospace;font-size:clamp(11px,1.15vw,15px);line-height:1.4;color:rgba(242,243,240,0.3);white-space:pre;will-change:transform;"></pre>
+  </div>
+  <canvas ref="{{ buildFgRef }}" style="position:absolute;inset:0;width:100%;height:100%;display:none;pointer-events:none;z-index:11;visibility:{{ localVis }};"></canvas>
   <!-- Build status: top center under the meter bar, above every panel layer,
        so an open deck menu or touch bar can never cover it. -->
   <div ref="{{ busyRef }}" style="position:absolute;left:50%;top:92px;transform:translateX(-50%);z-index:47;display:none;flex-direction:column;align-items:center;gap:8px;pointer-events:none;">
@@ -79,17 +88,14 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
       <div ref="{{ busyTextRef }}" style="font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.18em;text-transform:uppercase;color:#F2F3F0;white-space:nowrap;">Building shader</div>
       <div ref="{{ busyTimeRef }}" style="font-family:'JetBrains Mono',monospace;font-size:9.5px;letter-spacing:0.08em;color:rgba(242,243,240,0.5);white-space:nowrap;font-variant-numeric:tabular-nums;"></div>
     </div>
-    <!-- Stages, shader size, a fill timed to this scene's last compile and a
-         scroll of its own source. Everything that moves here is a CSS
-         transform, so it keeps moving while the compile freezes the page. -->
+    <!-- Stages, shader size and a fill timed to this scene's last compile. The
+         fill is a CSS transform, so it keeps moving while the compile freezes
+         the page. The source scroll is behind the build preview (buildCodeRef). -->
     <div ref="{{ busyStepsRef }}" style="display:none;gap:6px;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.14em;text-transform:uppercase;white-space:nowrap;"></div>
     <div ref="{{ busyInfoRef }}" style="display:none;font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.08em;color:rgba(242,243,240,0.5);white-space:nowrap;"></div>
     <div style="position:relative;width:220px;height:2px;overflow:hidden;background:rgba(255,255,255,0.1);">
       <div ref="{{ busyScanRef }}" style="width:25%;height:100%;background:var(--acc);animation:vjscan 1.1s ease-in-out infinite;will-change:transform;"></div>
       <div ref="{{ busyFillRef }}" style="position:absolute;inset:0;display:none;background:var(--acc);transform-origin:left center;transform:scaleX(0);will-change:transform;"></div>
-    </div>
-    <div ref="{{ busyCodeBoxRef }}" style="display:none;width:300px;height:66px;overflow:hidden;background:rgba(8,9,10,0.6);border-left:1px solid var(--acc30);-webkit-mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(transparent,#000 30%,#000 70%,transparent);">
-      <pre ref="{{ busyCodeRef }}" style="margin:0;padding:0 8px;font-family:'JetBrains Mono',monospace;font-size:8.5px;line-height:11px;color:rgba(242,243,240,0.42);white-space:pre;will-change:transform;"></pre>
     </div>
   </div>
 
@@ -1721,7 +1727,7 @@ class Component extends DCLogic {
     this.rfMRef=React.createRef(); this.rfPRef=React.createRef(); this.rfFRef=React.createRef();
     this.rfCol=0;
     this.meshCanvasRef=React.createRef(); this.meshStatRef=React.createRef();
-    this.buildCanvasRef=React.createRef();
+    this.buildCanvasRef=React.createRef(); this.buildCodeRef=React.createRef(); this.buildFgRef=React.createRef();
     this.MESH={cols:72, steps:60, tick:0, grad:null, gradKey:'', cw:0, ch:0, z:0};
     this.r={};
     this.SD.forEach(d=>{ this.r[d.key]={fill:React.createRef(),fill2:React.createRef(),thumb:React.createRef(),thumb2:React.createRef(),read:React.createRef(),read2:React.createRef()}; });
@@ -12849,8 +12855,9 @@ class Component extends DCLogic {
     if(keep) requestAnimationFrame(this.bfxLoop);
     else {
       this._bfxRun = false;
-      const cv = this.buildCanvasRef && this.buildCanvasRef.current;
-      if(cv) cv.style.display = 'none';
+      for(const r of [this.buildCanvasRef, this.buildCodeRef, this.buildFgRef]){
+        const el = r && r.current; if(el) el.style.display = 'none';
+      }
       if(this.bfx){ this.liteDrop(this.bfx); this.bfx.mode = null; this.bfx.a = 0; }
     }
   };
@@ -12883,10 +12890,41 @@ class Component extends DCLogic {
     const W = Math.max(1, Math.round(cv.clientWidth*dpr)), H = Math.max(1, Math.round(cv.clientHeight*dpr));
     if(cv.width !== W || cv.height !== H){ cv.width = W; cv.height = H; }
     cv.style.opacity = String(B.a);
-    const ctx = cv.getContext('2d');
+    // Code and fractal layers follow the background canvas: same size, same fade.
+    const fg = (this.buildFgRef && this.buildFgRef.current) || null;
+    const code = this.buildCodeRef && this.buildCodeRef.current;
+    if(fg){
+      if(fg.style.display !== 'block') fg.style.display = 'block';
+      if(fg.width !== W || fg.height !== H){ fg.width = W; fg.height = H; }
+      fg.style.opacity = String(B.a);
+    }
+    if(code){
+      if(B.codeMode !== B.mode){
+        // The incoming scene's own fragment shader, comments and blank lines
+        // dropped, capped so the layer stays small enough for the compositor
+        // to hold whole while the page is frozen.
+        B.codeMode = B.mode;
+        let txt = '';
+        try{
+          const src = (this.E.FRAG_FOR && this.E.FRAG_FOR(B.mode, false, false)) || '';
+          txt = src.split('\n').map(l => l.replace(/\/\/.*$/, '').replace(/\s+$/, '')).filter(l => l.trim()).slice(0, 320).join('\n');
+        }catch(e){}
+        const pre = code.firstElementChild;
+        if(pre){
+          pre.textContent = txt;
+          const n = txt ? txt.split('\n').length : 0;
+          pre.style.animation = n ? 'vjcode ' + Math.max(8, n * 0.07).toFixed(1) + 's linear infinite' : '';
+        }
+      }
+      if(code.style.display !== 'block') code.style.display = 'block';
+      code.style.opacity = String(B.a);
+    }
+    const bg = cv.getContext('2d');
+    const ctx = fg ? fg.getContext('2d') : bg;
     if(B.done && B.frozen){ return true; }          // fading the last frame out over the live scene
-    ctx.clearRect(0, 0, W, H);
-    if(this._holdOk && this._hold){ try{ ctx.drawImage(this._hold, 0, 0, W, H); }catch(e){} }
+    bg.clearRect(0, 0, W, H);
+    if(ctx !== bg) ctx.clearRect(0, 0, W, H);
+    if(this._holdOk && this._hold){ try{ bg.drawImage(this._hold, 0, 0, W, H); }catch(e){} }
     if(!this._accT || now - this._accT > 1000){
       this._accT = now;
       const c = (getComputedStyle(cv).getPropertyValue('--acc') || '').trim() || '#F2F3F0';
@@ -12897,11 +12935,11 @@ class Component extends DCLogic {
     const is3 = B.fam.slice(0,3) === '3d:';
     let label = '';
     if(is3 && this.gl && !(B.L && B.L.fail)){
-      ctx.fillStyle = 'rgba(8,9,10,0.78)'; ctx.fillRect(0, 0, W, H);
+      bg.fillStyle = 'rgba(8,9,10,0.78)'; bg.fillRect(0, 0, W, H);
       label = this.liteFrame(B, ctx, W, H, dpr, now);
     }
     if(!label){
-      ctx.fillStyle = 'rgba(8,9,10,0.42)'; ctx.fillRect(0, 0, W, H);
+      bg.fillStyle = 'rgba(8,9,10,0.42)'; bg.fillRect(0, 0, W, H);
       label = this.sketchFrame(B, ctx, W, H, dpr, now);
     }
     if(!active){ B.frozen = true; return true; }
@@ -16904,7 +16942,7 @@ class Component extends DCLogic {
   // before the first blocking step (builds are paced by BUILD_GAP).
   busyRef = React.createRef(); busyTextRef = React.createRef(); busyTimeRef = React.createRef();
   busyStepsRef = React.createRef(); busyInfoRef = React.createRef(); busyScanRef = React.createRef();
-  busyFillRef = React.createRef(); busyCodeBoxRef = React.createRef(); busyCodeRef = React.createRef();
+  busyFillRef = React.createRef();
   busyTick(){
     const el = this.busyRef.current; if(!el) return;
     const P = this.pend && this.pend.p;
@@ -16934,14 +16972,13 @@ class Component extends DCLogic {
   busyDetail(p){
     const steps = this.busyStepsRef.current, info = this.busyInfoRef.current, tm = this.busyTimeRef.current;
     const scan = this.busyScanRef.current, fill = this.busyFillRef.current;
-    const box = this.busyCodeBoxRef.current, code = this.busyCodeRef.current;
-    if(!steps || !info || !tm || !scan || !fill || !box || !code) return;
+    if(!steps || !info || !tm || !scan || !fill) return;
     const now = performance.now();
     if(!p || p._stage == null){
       if(this._bdP !== null){
         this._bdP = null; this._bdKey = '';
-        steps.style.display = info.style.display = box.style.display = fill.style.display = 'none';
-        scan.style.display = ''; tm.textContent = ''; code.textContent = ''; code.style.animation = '';
+        steps.style.display = info.style.display = fill.style.display = 'none';
+        scan.style.display = ''; tm.textContent = '';
       }
       return;
     }
@@ -16951,8 +16988,8 @@ class Component extends DCLogic {
     const st = p._stage;
     const cur = st >= 2 ? 2 : st;
     const prevMs = this.buildTimes()[this.buildKey(p)];
-    // Fetch the fragment source once, ahead of its compile, to show its size and
-    // scroll it. buildStep uses this same string.
+    // Fetch the fragment source once, ahead of its compile, to show its size.
+    // buildStep uses this same string.
     if(st === 1 && p._src == null && !p._srcUsed && this.E.FRAG_FOR){
       try{ p._vid2 = !!(this.E.getVid2 && this.E.getVid2()); p._src = this.E.FRAG_FOR(p._mode, !!p._fast, !!(p._safe || this._safeGL)); }catch(e){ p._src = ''; }
     }
@@ -16973,14 +17010,6 @@ class Component extends DCLogic {
         info.style.display = 'block';
         info.textContent = lines.length.toLocaleString() + ' lines · ' + kb + ' KB · ' + mode
           + (prevMs ? ' · last ' + (prevMs / 1000).toFixed(1) + 's' : '');
-        if(!code.textContent){
-          // The code itself, comments and blank lines dropped, capped so the
-          // node stays small. One pass over it takes about 6s.
-          const body = lines.map(s => s.replace(/\/\/.*$/, '').replace(/\s+$/, '')).filter(s => s.trim()).slice(0, 700);
-          code.textContent = body.join('\n');
-          code.style.animation = 'vjcode ' + Math.max(4, body.length * 0.012).toFixed(1) + 's linear infinite';
-          box.style.display = 'block';
-        }
       }
       // Determinate fill for the fragment compile when this scene has been built
       // before: started now, a frame or more ahead of the stall, it runs to 95%
@@ -18875,7 +18904,7 @@ class Component extends DCLogic {
       fxNote: (this.formulaFor(this.E ? this.E.PRESETS[s.preset].mode : 0) || ['','',''])[2],
       meshDisplay: this.meshScene() ? 'flex' : 'none',
       canvasDisplay: this.canvasMode() ? 'block' : 'none',
-      meshCanvasRef: this.meshCanvasRef, meshStatRef: this.meshStatRef, buildCanvasRef: this.buildCanvasRef,
+      meshCanvasRef: this.meshCanvasRef, meshStatRef: this.meshStatRef, buildCanvasRef: this.buildCanvasRef, buildCodeRef: this.buildCodeRef, buildFgRef: this.buildFgRef,
       meshSrcLabel: 'aud',
       meshSrcClick: () => {
         const o=['auto','aud'], i=o.indexOf(this.state.meshSrc);
@@ -19242,7 +19271,7 @@ class Component extends DCLogic {
       repStripOn: !!(s.camRep||0) && (()=>{ try{ const p=this.E.PRESETS[s.preset]; return !!p && p.kind!=='2DC' && String(this.E.FAM_OF(p.mode)).slice(0,3)!=='syn'; }catch(e){ return false; } })(),
       busyRef: this.busyRef, busyTextRef: this.busyTextRef, busyTimeRef: this.busyTimeRef,
       busyStepsRef: this.busyStepsRef, busyInfoRef: this.busyInfoRef, busyScanRef: this.busyScanRef,
-      busyFillRef: this.busyFillRef, busyCodeBoxRef: this.busyCodeBoxRef, busyCodeRef: this.busyCodeRef,
+      busyFillRef: this.busyFillRef,
       lookFlex: (this.E && (this.E.PRESETS[s.preset]||{}).kind === '3D') ? '2 1 144px' : '4 1 288px',
       ...(()=>{ const vs = this.vecCfg && this.vecCfg().style; const n = (vs ? 5 : 3) + 1 + ((s.camView||0)===3 ? 1 : 0); return {
         // One column per visible control at the same cell width as every
