@@ -3455,17 +3455,23 @@ class Component extends DCLogic {
     return true;
   }
 
+  // The method that draws a canvas scene (90, the spectrum mesh, is drawn
+  // inline by drawCanvasScene), or null for a shader scene.
+  canvasFnOf(mode){
+    return {90:'drawCanvasScene', 91:'drawOutrun', 92:'drawCode', 93:'drawPipe', 94:'drawShore',
+                95:'drawPascal', 96:'drawChaosSeq', 97:'drawLerpGon', 98:'drawBird',
+                99:'drawLorenz', 100:'drawThomas', 101:'drawSwirl', 102:'drawHole',
+                103:'drawRobot', 104:'drawAizawa', 105:'drawFlameSpiral', 106:'drawFlameDragon',
+                107:'drawFlameFern', 108:'drawFlameGalaxy', 109:'drawDriveIn', 110:'drawCity', 111:'drawTVWall', 112:'drawMirage', 113:'drawFrames', 114:'drawPool', 115:'drawWarp', 116:'drawSphere',
+                117:'drawQuadMap', 118:'drawClifford', 119:'drawHalvorsen', 120:'drawRossler', 121:'drawSpiro', 122:'drawIcon', 123:'drawRD'}[mode] || null;
+  }
   // Run one frame of a canvas scene into a small offscreen canvas so every
   // buffer it lazily allocates exists before the user ever selects it. MESH and
   // the effect params are swapped for scratch copies and put back, so priming
   // cannot leak state into the scene that is actually on screen.
   primeCanvasScene(mode, params){
-    const fn = {91:'drawOutrun', 92:'drawCode', 93:'drawPipe', 94:'drawShore',
-                95:'drawPascal', 96:'drawChaosSeq', 97:'drawLerpGon', 98:'drawBird',
-                99:'drawLorenz', 100:'drawThomas', 101:'drawSwirl', 102:'drawHole',
-                103:'drawRobot', 104:'drawAizawa', 105:'drawFlameSpiral', 106:'drawFlameDragon',
-                107:'drawFlameFern', 108:'drawFlameGalaxy', 109:'drawDriveIn', 110:'drawCity', 111:'drawTVWall', 112:'drawMirage', 113:'drawFrames', 114:'drawPool', 115:'drawWarp', 116:'drawSphere',
-                117:'drawQuadMap', 118:'drawClifford', 119:'drawHalvorsen', 120:'drawRossler', 121:'drawSpiro', 122:'drawIcon', 123:'drawRD'}[mode];
+    const fn = this.canvasFnOf(mode);
+    if(mode === 90) return;
     if(!fn || typeof this[fn]!=='function') return;
     const keepMesh=this.MESH, keepEff=this.eff, keepStat=this.meshStatRef;
     try{
@@ -12847,7 +12853,67 @@ class Component extends DCLogic {
       B.fam = this.E.FAM_OF(mode);
       B.name = ((this.E.PRESETS.find(p => p.mode === mode) || {}).name || '').toUpperCase();
     }
-    if(!this._bfxRun){ this._bfxRun = true; requestAnimationFrame(this.bfxLoop); }
+    if(!this._bfxRun){ this.codeFlashStop(); this._bfxRun = true; requestAnimationFrame(this.bfxLoop); }
+  }
+  // The scrolling source behind the build preview, for any scene: a shader
+  // scene shows its fragment shader, a canvas scene the JS method that draws
+  // it. Comments and blank lines dropped, capped so the layer stays small
+  // enough for the compositor to hold whole while the page is frozen.
+  codeText(code, mode){
+    if(!code || code._mode === mode) return;
+    code._mode = mode;
+    const T = this._codeTxt || (this._codeTxt = {});
+    let txt = T[mode];
+    if(txt == null){
+      txt = '';
+      try{
+        const fn = this.canvasFnOf(mode);
+        const src = fn ? (typeof this[fn] === 'function' ? String(this[fn]) : '')
+          : ((this.E.FRAG_FOR && this.E.FRAG_FOR(mode, false, false)) || '');
+        txt = src.replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/).map(l => l.replace(/(^|[^:'"])\/\/.*$/, '$1').replace(/\s+$/, '')).filter(l => l.trim()).slice(0, 320).join('\n');
+      }catch(e){}
+      T[mode] = txt;
+    }
+    const pre = code.firstElementChild;
+    if(pre){
+      pre.textContent = txt;
+      const n = txt ? txt.split('\n').length : 0;
+      pre.style.animation = n ? 'vjcode ' + Math.max(8, n * 0.07).toFixed(1) + 's linear infinite' : '';
+    }
+  }
+  // Every scene switch shows its code. One that has to build gets the full
+  // build overlay; one that is ready at once (a canvas scene, or a shader
+  // scene already compiled) gets the same scrolling source for a moment over
+  // the live picture, fading out. Nothing waits on it.
+  codeFlashCheck(mode){
+    if(this.state.mic !== 'live' || this.scan || mode == null || mode === this._cfMode) return;
+    this._cfMode = mode;
+    if(this._bfxRun) return;
+    this.codeFlash(mode);
+  }
+  codeFlash(mode){
+    const code = this.buildCodeRef && this.buildCodeRef.current; if(!code) return;
+    this.codeFlashStop();
+    this.codeText(code, mode);
+    this._cfOn = true;
+    // Above the canvas-scene layer (z 12), which the build overlay sits under.
+    code.style.zIndex = '13';
+    code.style.transition = 'none';
+    code.style.opacity = '1';
+    code.style.display = 'block';
+    void code.offsetWidth;
+    code.style.transition = 'opacity 700ms ease-in';
+    this._cfTO = setTimeout(() => {
+      code.style.opacity = '0';
+      this._cfTO = setTimeout(() => { this._cfOn = false; code.style.transition = ''; code.style.zIndex = '11'; code.style.display = 'none'; }, 720);
+    }, 1100);
+  }
+  codeFlashStop(){
+    clearTimeout(this._cfTO);
+    if(!this._cfOn) return;
+    this._cfOn = false;
+    const code = this.buildCodeRef && this.buildCodeRef.current;
+    if(code){ code.style.transition = ''; code.style.zIndex = '11'; code.style.display = 'none'; }
   }
   bfxLoop = () => {
     let keep = false;
@@ -12856,7 +12922,7 @@ class Component extends DCLogic {
     else {
       this._bfxRun = false;
       for(const r of [this.buildCanvasRef, this.buildCodeRef, this.buildFgRef]){
-        const el = r && r.current; if(el) el.style.display = 'none';
+        const el = r && r.current; if(el && !(this._cfOn && r === this.buildCodeRef)) el.style.display = 'none';
       }
       if(this.bfx){ this.liteDrop(this.bfx); this.bfx.mode = null; this.bfx.a = 0; }
     }
@@ -12899,23 +12965,7 @@ class Component extends DCLogic {
       fg.style.opacity = String(B.a);
     }
     if(code){
-      if(B.codeMode !== B.mode){
-        // The incoming scene's own fragment shader, comments and blank lines
-        // dropped, capped so the layer stays small enough for the compositor
-        // to hold whole while the page is frozen.
-        B.codeMode = B.mode;
-        let txt = '';
-        try{
-          const src = (this.E.FRAG_FOR && this.E.FRAG_FOR(B.mode, false, false)) || '';
-          txt = src.split('\n').map(l => l.replace(/\/\/.*$/, '').replace(/\s+$/, '')).filter(l => l.trim()).slice(0, 320).join('\n');
-        }catch(e){}
-        const pre = code.firstElementChild;
-        if(pre){
-          pre.textContent = txt;
-          const n = txt ? txt.split('\n').length : 0;
-          pre.style.animation = n ? 'vjcode ' + Math.max(8, n * 0.07).toFixed(1) + 's linear infinite' : '';
-        }
-      }
+      this.codeText(code, B.mode);
       if(code.style.display !== 'block') code.style.display = 'block';
       code.style.opacity = String(B.a);
     }
@@ -13299,6 +13349,14 @@ class Component extends DCLogic {
   // been handed to the driver and is only waiting on the link.
   buildStep(p){
     const gl = this.gl;
+    // Nothing blocking while the start screen is up. The first scene's build
+    // used to run behind it, and the browser's mic prompt holds that screen up
+    // for as long as the operator takes to answer: the preview's hold-back
+    // timed out meanwhile, the fragment compile froze the page under the start
+    // screen, and Allow then landed on a page that was hung with no build
+    // overlay showing. The preview still draws behind; the compile waits for
+    // the overlay to be visible.
+    if(this.state.mic !== 'live' && !this._bootSync) return false;
     // Hold the blocking steps until the busy indicator has been on screen for
     // a couple of frames, so the compositor already has it when the thread stalls.
     this.busyTick();
@@ -17169,7 +17227,14 @@ class Component extends DCLogic {
       // context — drive it from here (paced, returns 'wait' until linked) and
       // the next frame takes the full path once this.prog exists.
       if(this.gl && !this.gl.isContextLost() && shaderNow){
-        try{ this.useFamily(this.E.PRESETS[this.state.preset].mode); }catch(err){ console.error('build from canvas frame:', err); }
+        // The build overlay belongs to this path too. It was only started from
+        // the full frame, so the first shader build of a session (no program
+        // yet, so every frame lands here) ran with no build screen at all.
+        const bm = this.E.PRESETS[this.state.preset].mode;
+        let bu = false;
+        try{ bu = this.useFamily(bm); }catch(err){ console.error('build from canvas frame:', err); }
+        this.buildFx(bm, bu === 'wait');
+        this.codeFlashCheck(bm);
         if(/No graphics context/.test(this.state.glMsg||'')){ this._noCtxMsg=''; this.setState({glMsg:''}); }
         this.updateDiag();
         return;
@@ -17293,7 +17358,7 @@ class Component extends DCLogic {
     // sketch, and the hold showed it too: a scene from minutes ago, unrelated
     // to anything just on screen. With no shader fallback the build overlay
     // holds this canvas scene's own last frame instead.
-    if(this.canvasMode()){ this.lastMode = null; this.holdGrab(this.meshCanvasRef.current); this.buildFx(null, false); this.resize(); this.thumbJobs(); if(this.scan) this.scanFrame(); else this.autoThumb(); return; }
+    if(this.canvasMode()){ this.lastMode = null; this.holdGrab(this.meshCanvasRef.current); this.buildFx(null, false); this.codeFlashCheck(this.E.PRESETS[this.state.preset].mode); this.resize(); this.thumbJobs(); if(this.scan) this.scanFrame(); else this.autoThumb(); return; }
     const e=this.eff, gl=this.gl, vd=this.state.vid;
     // A family that is still linking returns 'wait'. Returning here used to mean
     // drawing nothing — which is NOT the same as holding the last frame: resize()
@@ -17322,6 +17387,7 @@ class Component extends DCLogic {
     // Build sketch: while the incoming program compiles, its construction draws
     // itself over the held frame. The scene only switches once it can render.
     this.buildFx(wantMode, uf === 'wait' || dmode !== wantMode);
+    this.codeFlashCheck(wantMode);
     if(!uf || uf === 'wait') return;
     // The incoming family became resident on this frame: that is the instant
     // the picture changes, so that is where a deferred fade belongs.
