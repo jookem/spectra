@@ -106,7 +106,7 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
           <span style="width:6px;height:6px;border-radius:50%;background:var(--acc);"></span>
           <span style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;">{{ midiMapTitle }}</span>
-          <span style="font-size:9px;letter-spacing:0.08em;color:rgba(242,243,240,0.5);flex:1 1 200px;">Hold either Shift for the shift actions. Lights on the controller follow the app.</span>
+          <span style="font-size:9px;letter-spacing:0.08em;color:rgba(242,243,240,0.5);flex:1 1 200px;">{{ midiMapNote }}</span>
           <button onClick="{{ midiOff }}" style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.12em;text-transform:uppercase;padding:7px 10px;cursor:pointer;border:1px solid rgba(255,255,255,0.16);background:transparent;color:rgba(242,243,240,0.7);">Disconnect</button>
           <button onClick="{{ midiMapClose }}" style="font-family:'JetBrains Mono',monospace;font-size:11px;padding:6px 10px;cursor:pointer;border:1px solid rgba(255,255,255,0.16);background:transparent;color:#F2F3F0;">×</button>
         </div>
@@ -1787,9 +1787,11 @@ class Component extends DCLogic {
     // opened the wrong way, so the cause is named here and in diagnostics.
     this.fileOrigin = location.protocol === 'file:';
     this.state.hid = navigator.hid ? 'off' : 'unsupported';
-    // MIDI controller (the Mixtrack Pro 3 map, see midiIn).
+    // MIDI controller: the Numark Party Mix (pmIn) or Mixtrack Pro 3 (midiIn)
+    // map, picked from the device name or the first message only one sends.
     this.midi = {acc:null, out:null, led:{}, pend:{}, vp:{}, sp:{}, roll:null, jog:[0,0], jm:[false,false],
-                 shift:[false,false], pitch:[[64,0],[64,0]], mem:{}};
+                 shift:[false,false], pitch:[[64,0],[64,0]], mem:{}, dev:'pm', pmode:[0,0], bp:false, bpT:false};
+    this.state.midiDev = 'pm';
     this.state.midi = navigator.requestMIDIAccess ? 'off' : 'unsupported';
     this.state.midiName = ''; this.state.midiMap = false;
     // Already allowed on this site: reconnect without asking, so the
@@ -11701,18 +11703,28 @@ class Component extends DCLogic {
     const live = p => p.state !== 'disconnected';
     const ins = [...acc.inputs.values()].filter(live), outs = [...acc.outputs.values()].filter(live);
     for(const p of acc.inputs.values()) p.onmidimessage = live(p) ? this.onMidi : null;
-    const mt = p => /mixtrack/i.test(p.name || '');
-    const out = outs.find(mt) || null;
+    const pm = p => /party\s*-?\s*mix/i.test(p.name || ''), mt = p => /mixtrack/i.test(p.name || '');
+    const known = p => pm(p) || mt(p);
+    if(ins.some(pm)) this.midiDev('pm'); else if(ins.some(mt)) this.midiDev('mt3');
+    const out = outs.find(known) || (outs.length === 1 ? outs[0] : null);
     if(out !== M.out){
       M.out = out; M.led = {};
-      if(out){ try{ out.send([0x90, 0x75, 0x00]); }catch(e){} }
+      if(out){ try{ this.midiLedsOff(out); }catch(e){} }
     }
-    const named = ins.find(mt) || ins[0];
+    const named = ins.find(known) || ins[0];
     this.setState({midi: ins.length ? 'on' : 'nodev', midiName: named ? (named.name || 'MIDI') : ''});
+  }
+  // All lights off: the Mixtrack has one message for it; the Party Mix gets a
+  // note off for every light this app has lit, and its light show off.
+  midiLedsOff(out){
+    const M = this.midi;
+    if(M.dev === 'mt3'){ out.send([0x90, 0x75, 0x00]); out.send([0xB0, 0x02, 0]); out.send([0xB0, 0x03, 0]); return; }
+    for(const k in M.led) if((k >> 12) === 0x9) out.send([0x80 | ((k >> 8) & 0x0F), k & 0xFF, 0]);
+    out.send([0xB0, 0x40, 0]); out.send([0xB0, 0x42, 0]); out.send([0xB0, 0x43, 0]);
   }
   midiDisconnect(){
     const M = this.midi;
-    if(M.out){ try{ M.out.send([0x90, 0x75, 0x00]); M.out.send([0xB0, 0x02, 0]); M.out.send([0xB0, 0x03, 0]); }catch(e){} }
+    if(M.out){ try{ this.midiLedsOff(M.out); }catch(e){} }
     if(M.acc){
       M.acc.onstatechange = null;
       for(const p of M.acc.inputs.values()) p.onmidimessage = null;
@@ -11729,6 +11741,10 @@ class Component extends DCLogic {
   };
   midiIn(st, a, v){
     const M = this.midi, key = (st << 8) | a;
+    // Channels only one of the two controllers uses settle which it is.
+    if(st === 0x94 || st === 0x95 || st === 0x9F || st === 0xBF) this.midiDev('pm');
+    else if(st === 0x92 || st === 0xB2) this.midiDev('mt3');
+    if(M.dev === 'pm') return this.pmIn(st, a, v);
     const dial = this.MT3_KNOBS[key];
     if(dial){ M.pend[dial] = v / 127; return; }
     const ch = st & 0x0F, deck = ch === 1 ? 0 : (ch === 2 ? 1 : -1);
@@ -11816,6 +11832,154 @@ class Component extends DCLogic {
     const at = filled.indexOf(this.state.lastSlot);
     this.recallSlot(filled[at < 0 ? 0 : ((at + d) % filled.length + filled.length) % filled.length]);
   }
+  midiDev(d){
+    const M = this.midi;
+    if(M.dev === d) return;
+    if(M.out){ try{ this.midiLedsOff(M.out); }catch(e){} }
+    M.dev = d; M.led = {};
+    this.setState({midiDev: d});
+  }
+
+  // ---- MIDI: Numark Party Mix ----
+  // Numbers from Mixxx (res/controllers/Numark-Party-Mix.midi.xml and
+  // .scripts.js). Deck 1 sends on channel 1 (0x90/0xB0), deck 2 on channel 2
+  // (0x91/0xB1), the pads on channels 5 and 6 (0x94/0x95), the mixer and
+  // browse section on channel 16 (0x9F/0xBF). There is no shift button, so
+  // the four pad mode buttons are the layers instead: hot cue recalls the
+  // slots, sampler saves them, loop and effect are two banks of actions.
+  PM_KNOBS = {
+    0xB017:'morph', 0xB018:'detail', 0xB019:'speed', 0xB01C:'react',
+    0xB117:'ca',    0xB118:'cb',     0xB119:'cc',    0xB11C:'lite',
+    0xBF0A:'lit',   0xBF0D:'dof',    0xBF0C:'dpth'
+  };
+  PM_MAP = [
+    {t:'Left deck', rows:[
+      ['Gain', 'Morph'], ['Treble', 'Detail'], ['Bass', 'Speed'], ['Volume fader', 'React'],
+      ['Pitch fader', 'Video trail'], ['Jog wheel', 'Zoom'], ['Scratch', 'Jog to camera roll'],
+      ['Play', 'Autopilot'], ['Cue', 'Reset view'], ['Sync', 'Rotation on · off · reverse'], ['Headphones', 'Text on · off'],
+      ['Pads, cue mode', 'Recall slots 1-4'], ['Pads, sampler mode', 'Save slots 1-4'],
+      ['Pads, loop mode', 'Palette − + · Message − +'], ['Pads, effect mode', 'Effect 35 · 70 · 100% · off']]},
+    {t:'Mixer', rows:[
+      ['Crossfader', 'Video mix'], ['Master', 'Lights'], ['Cue mix', 'DOF'], ['Cue gain', 'Depth'],
+      ['Browse turn', 'Scene'], ['Browse held + turn', 'Cue'], ['Browse push', 'Randomize dials'],
+      ['Load 1 · 2', 'Previous · next cue']]},
+    {t:'Right deck', rows:[
+      ['Gain', 'Cst A'], ['Treble', 'Cst B'], ['Bass', 'Cst C'], ['Volume fader', 'Exposure'],
+      ['Pitch fader', 'Effect amount'], ['Jog wheel', 'Hue'], ['Scratch', 'Jog to speed'],
+      ['Play', 'Strobe'], ['Cue', 'Crossfade on · off'], ['Sync', 'Vertical spin'], ['Headphones', 'Hide the menu'],
+      ['Pads, cue mode', 'Recall slots 5-8'], ['Pads, sampler mode', 'Save slots 5-8'],
+      ['Pads, loop mode', 'Cycle automation · Randomize automation · Video mode · Layout'],
+      ['Pads, effect mode', 'DOF · Depth · Lights on · off · Mirror video']]}
+  ];
+  pmIn(st, a, v){
+    const M = this.midi, key = (st << 8) | a;
+    const dial = this.PM_KNOBS[key];
+    if(dial){ M.pend[dial] = v / 127; return; }
+    const hi = st & 0xF0, ch = st & 0x0F;
+    const rel = v >= 64 ? v - 128 : v;               // encoders: 1..63 clockwise, 65..127 back
+    if(hi === 0xB0){
+      if(key === 0xBF08){ M.vp.mix = v / 127; return; }
+      if(key === 0xBF00){
+        if(M.bp){ M.bpT = true; this.cueStep(rel > 0 ? 1 : -1); } else this.stepScene(rel > 0 ? 1 : -1);
+        return;
+      }
+      if(ch > 1) return;
+      if(a === 0x06){ M.jog[ch] += rel; return; }
+      if(a === 0x09){ const f = v / 127; if(ch === 0) M.vp.trail = f * 0.985; else M.sp.fx = f; }   // pitch, 7-bit
+      return;
+    }
+    if(hi !== 0x90) return;
+    if(st === 0x9F){
+      // Browse push acts on release, and only if the knob was not turned
+      // while it was held (held + turn steps the cues).
+      if(a === 0x00){
+        if(v > 0){ M.bp = true; M.bpT = false; }
+        else { if(M.bp && !M.bpT) this.randomize(); M.bp = false; }
+        return;
+      }
+      if(v > 0 && (a === 0x02 || a === 0x03)) this.cueStep(a === 0x02 ? -1 : 1);
+      return;
+    }
+    if(v === 0) return;                              // everything below acts on press
+    if(st === 0x94 || st === 0x95){
+      const d = st - 0x94;
+      if(a === 0x00 || a === 0x0B || a === 0x0E || a === 0x18){ M.pmode[d] = a; return; }
+      if(a >= 0x14 && a <= 0x17) this.pmPad(d, M.pmode[d], a - 0x14);
+      this.onActivity && this.onActivity();
+      return;
+    }
+    if(ch > 1) return;
+    const L = ch === 0;
+    const cyc = (x, seq) => seq[(seq.indexOf(x) + 1) % seq.length];
+    switch(a){
+      case 0x00: if(L) this.setState(s => ({auto: !s.auto})); else this.setState(s => ({strobe: s.strobe === false})); break;
+      case 0x01: if(L) this.resetView(); else this.setState(s => ({xfadeOn: s.xfadeOn === false})); break;
+      case 0x02: if(L) this.setState(s => ({spin: cyc(s.spin ?? 1, [1, 0, -1])})); else this.setState(s => ({vspin: cyc(s.vspin || 0, [0, 1, -1])})); break;
+      case 0x07: M.jm[ch] = !M.jm[ch]; break;
+      case 0x1B:
+        if(L) this.setState(s => ({txtOn: !s.txtOn}));
+        else {
+          this.autoHidden = false;
+          this.setState(s => ({chrome: !s.chrome}), () => { this.pinned = this.state.chrome; clearTimeout(this.idleTimer); });
+        }
+        break;
+      default: break;
+    }
+    this.onActivity && this.onActivity();
+  }
+  pmPad(d, mode, i){
+    const M = this.midi, L = d === 0, sl = d * 4 + i;
+    if(mode === 0x00){ this.recallSlot(sl); return; }
+    if(mode === 0x0E){ this.saveSlot(sl); return; }
+    if(mode === 0x0B){
+      if(L){
+        if(i < 2){
+          const n = (this.E && this.E.PAL_NAMES) ? this.E.PAL_NAMES.length : 14, dd = i === 1 ? 1 : -1;
+          this.setState(s => ({pal: (((s.pal || 0) + dd) % n + n) % n}));
+        } else this.cycleMsg(i === 3 ? 1 : -1);
+      } else if(i === 0) this.cycleAll(1);
+      else if(i === 1) this.randomizeMod();
+      else if(i === 2){ const vm = this.E.VID_MODES.length; this.setVid({mode: (this.state.vid.mode + 1) % vm}); }
+      else { const o = ['deck', 'rail', 'minimal']; this.setState(s => ({layout: o[(o.indexOf(s.layout) + 1) % o.length]})); }
+      return;
+    }
+    if(mode === 0x18){
+      if(L){ const lv = [0.35, 0.7, 1, 0][i]; this.setState(s => ({fx: lv && Math.abs((s.fx || 0) - lv) < 0.02 ? 0 : lv})); }
+      else if(i === 3) this.setVid({flip: !this.state.vid.flip});
+      else {
+        const k = ['dof', 'dpth', 'lit'][i], cur = this.state.p[k] || 0;
+        if(cur > 0.01){ M.mem[k] = cur; M.pend[k] = 0; } else M.pend[k] = M.mem[k] || 0.6;
+      }
+    }
+  }
+  // Lit is 0x7F; off is 0x01, the dim glow Mixxx uses so the buttons stay
+  // findable in the dark. The headphone lights ignore velocity, so theirs is
+  // a note off (-1 here).
+  pmLeds(now){
+    const M = this.midi, s = this.state, L = {}, on = b => b ? 0x7F : 0x01;
+    L[0x9000] = on(s.auto); L[0x9100] = on(s.strobe !== false);
+    L[0x9001] = on(false);  L[0x9101] = on(s.xfadeOn !== false);
+    L[0x9002] = on((s.spin ?? 1) !== 0); L[0x9102] = on((s.vspin || 0) !== 0);
+    L[0x9007] = on(M.jm[0]); L[0x9107] = on(M.jm[1]);
+    L[0x901B] = s.txtOn ? 0x7F : -1; L[0x911B] = s.chrome === false ? 0x7F : -1;
+    const blink = Math.floor(now / 380) % 2 === 0;
+    for(let d = 0; d < 2; d++){
+      const base = (0x94 + d) << 8, mode = M.pmode[d];
+      [0x00, 0x0B, 0x0E, 0x18].forEach(m => { L[base | m] = on(m === mode); });
+      for(let i = 0; i < 4; i++){
+        const sl = d * 4 + i, filled = !!(s.slots && s.slots[sl]), cur = filled && s.lastSlot === sl;
+        let x;
+        if(mode === 0x00 || mode === 0x0E) x = cur ? on(blink) : on(filled);
+        else if(mode === 0x18){
+          if(d === 0) x = on(i < 3 ? (s.fx || 0) >= [0.35, 0.7, 1][i] - 0.02 : !(s.fx > 0.01));
+          else x = on(i < 3 ? (s.p[['dof', 'dpth', 'lit'][i]] || 0) > 0.01 : !!(s.vid && s.vid.flip));
+        } else x = on(false);
+        L[base | (0x14 + i)] = x;
+      }
+    }
+    return L;
+  }
+
   // Same clamping as the gamepad's nudge: hue wraps, free zoom is unbounded.
   midiNudge(key, amt){
     if(!amt) return;
@@ -11863,7 +12027,18 @@ class Component extends DCLogic {
     const out = M.out, now = performance.now();
     if(!out || now - (M.ledT || 0) < 33) return;
     M.ledT = now;
-    const s = this.state, L = {}, on = b => b ? 0x7F : 0;
+    const L = M.dev === 'pm' ? this.pmLeds(now) : this.mt3Leds(now);
+    try{
+      for(const k in L){
+        if(M.led[k] === L[k]) continue;
+        M.led[k] = L[k];
+        if(L[k] < 0) out.send([0x80 | ((k >> 8) & 0x0F), k & 0xFF, 0]);
+        else out.send([k >> 8, k & 0xFF, L[k]]);
+      }
+    }catch(e){ M.out = null; }
+  }
+  mt3Leds(now){
+    const M = this.midi, s = this.state, L = {}, on = b => b ? 0x7F : 0;
     L[0x900E] = on(s.txtOn); L[0x900F] = on(s.chrome === false);
     L[0x9101] = on(s.auto); L[0x9201] = on(s.strobe !== false);
     L[0x9203] = on(s.xfadeOn !== false);
@@ -11885,13 +12060,7 @@ class Component extends DCLogic {
     const A = this.a || {};
     L[0xB002] = Math.round(82 * Math.min(1, A.bass || 0));
     L[0xB003] = Math.round(82 * Math.min(1, A.loud || 0));
-    try{
-      for(const k in L){
-        if(M.led[k] === L[k]) continue;
-        M.led[k] = L[k];
-        out.send([k >> 8, k & 0xFF, L[k]]);
-      }
-    }catch(e){ M.out = null; }
+    return L;
   }
 
   onHidReport(e){
@@ -19280,20 +19449,21 @@ class Component extends DCLogic {
       };
     };
     return {
-      midiLabel: s.midi==='on' ? (/mixtrack/i.test(s.midiName) ? 'mixtrack' : 'midi on') : (s.midi==='nodev' ? 'midi · none' : (s.midi==='unsupported' ? 'no midi' : (s.midi==='error' ? 'midi blocked' : 'midi'))),
+      midiLabel: s.midi==='on' ? (s.midiDev==='pm' ? 'party mix' : 'mixtrack') : (s.midi==='nodev' ? 'midi · none' : (s.midi==='unsupported' ? 'no midi' : (s.midi==='error' ? 'midi blocked' : 'midi'))),
       midiDot: s.midi==='on' ? accent : 'transparent',
       midiTitle: s.midi==='on' ? (s.midiName + ' connected. Click for the control map')
-        : (s.midi==='nodev' ? 'MIDI allowed, no controller found. Plug in the Mixtrack; it is picked up on its own. Click for the map'
+        : (s.midi==='nodev' ? 'MIDI allowed, no controller found. Plug in the controller; it is picked up on its own. Click for the map'
         : (s.midi==='unsupported' ? 'This browser has no Web MIDI. Use Chrome or Edge'
         : (s.midi==='error' ? 'MIDI access was refused. Allow MIDI for this site in the address bar, then click again'
-        : 'Connect a MIDI controller (mapped for the Numark Mixtrack Pro 3)'))),
+        : 'Connect a MIDI controller (mapped for the Numark Party Mix and Mixtrack Pro 3)'))),
       midiClick: () => { if(s.midi==='on' || s.midi==='nodev') this.setState(st=>({midiMap:!st.midiMap})); else if(s.midi!=='unsupported') this.midiConnect(false); },
       midiBtnBorder: s.midi==='on' ? accent : (s.midi==='unsupported' ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.14)'),
       midiBtnBg: s.midi==='on' ? this.accA(0.14) : (s.midi==='error' ? 'rgba(255,77,46,0.12)' : 'rgba(8,9,10,0.34)'),
       midiBtnFg: s.midi==='on' ? accent : (s.midi==='unsupported' ? 'rgba(242,243,240,0.28)' : (s.midi==='error' ? '#FF8A6E' : 'rgba(242,243,240,0.55)')),
       midiMapOn: !!s.midiMap,
-      midiMapTitle: (s.midiName || 'Mixtrack Pro 3') + ' · control map',
-      midiMapCols: this.MT3_MAP.map(c => ({t:c.t, rows:c.rows.map(r => ({c:r[0], a:r[1]}))})),
+      midiMapTitle: (s.midiName || (s.midiDev==='pm' ? 'Numark Party Mix' : 'Mixtrack Pro 3')) + ' · control map',
+      midiMapCols: (s.midiDev==='pm' ? this.PM_MAP : this.MT3_MAP).map(c => ({t:c.t, rows:c.rows.map(r => ({c:r[0], a:r[1]}))})),
+      midiMapNote: s.midiDev==='pm' ? 'The four pad mode buttons pick what the pads do. Lights on the controller follow the app.' : 'Hold either Shift for the shift actions. Lights on the controller follow the app.',
       midiMapClose: () => this.setState({midiMap:false}),
       midiMapStop: (e) => { if(e && e.stopPropagation) e.stopPropagation(); },
       midiOff: () => this.midiDisconnect(),
