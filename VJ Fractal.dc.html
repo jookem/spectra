@@ -99,6 +99,32 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
     </div>
   </div>
 
+  <sc-if value="{{ midiMapOn }}" hint-placeholder-val="{{ false }}">
+    <!-- Mixtrack map: what every control on the controller does. -->
+    <div onClick="{{ midiMapClose }}" style="position:absolute;inset:0;z-index:48;display:flex;align-items:flex-start;justify-content:center;overflow-y:auto;padding:24px 16px;box-sizing:border-box;background:rgba(8,9,10,0.6);">
+      <div onClick="{{ midiMapStop }}" style="width:100%;max-width:980px;background:rgba(8,9,10,0.94);border:1px solid var(--acc30);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:16px;box-sizing:border-box;font-family:'JetBrains Mono',monospace;color:#F2F3F0;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+          <span style="width:6px;height:6px;border-radius:50%;background:var(--acc);"></span>
+          <span style="font-size:10px;letter-spacing:0.2em;text-transform:uppercase;">{{ midiMapTitle }}</span>
+          <span style="font-size:9px;letter-spacing:0.08em;color:rgba(242,243,240,0.5);flex:1 1 200px;">Hold either Shift for the shift actions. Lights on the controller follow the app.</span>
+          <button onClick="{{ midiOff }}" style="font-family:'JetBrains Mono',monospace;font-size:9px;letter-spacing:0.12em;text-transform:uppercase;padding:7px 10px;cursor:pointer;border:1px solid rgba(255,255,255,0.16);background:transparent;color:rgba(242,243,240,0.7);">Disconnect</button>
+          <button onClick="{{ midiMapClose }}" style="font-family:'JetBrains Mono',monospace;font-size:11px;padding:6px 10px;cursor:pointer;border:1px solid rgba(255,255,255,0.16);background:transparent;color:#F2F3F0;">×</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px;">
+          <sc-for list="{{ midiMapCols }}" as="c" hint-placeholder-count="3">
+            <div style="border:1px solid rgba(255,255,255,0.08);padding:10px;">
+              <div style="font-size:9px;letter-spacing:0.2em;text-transform:uppercase;color:var(--acc);margin-bottom:8px;">{{ c.t }}</div>
+              <sc-for list="{{ c.rows }}" as="r" hint-placeholder-count="6">
+                <div style="display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid rgba(255,255,255,0.05);font-size:10px;line-height:1.35;">
+                  <span style="color:rgba(242,243,240,0.55);">{{ r.c }}</span><span style="text-align:right;">{{ r.a }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+    </div>
+  </sc-if>
   <div style="display:{{ glMsgDisplay }};position:absolute;left:50%;top:24px;transform:translateX(-50%);z-index:46;align-items:center;gap:9px;padding:9px 14px;background:rgba(8,9,10,0.92);border:1px solid rgba(200,255,46,0.4);font-family:'JetBrains Mono',monospace;font-size:10px;letter-spacing:0.1em;text-transform:uppercase;color:rgba(242,243,240,0.82);pointer-events:none;">
     <span style="width:6px;height:6px;border-radius:50%;background:var(--acc);"></span><span>{{ glMsg }}</span>
   </div>
@@ -1136,6 +1162,7 @@ addEventListener('appinstalled',()=>{ window.__spInstall=null; window.__spInstal
               </span>
               <button onClick="{{ layoutCycle }}" title="Switch layout" style="display:{{ deckLayoutCycleDisp }};align-items:center;justify-content:center;font-family:'JetBrains Mono',monospace;font-size:{{ deckBtnFs }};letter-spacing:0em;text-transform:uppercase;padding:{{ deckBtnPad }};min-height:{{ deckBtnH }};box-sizing:border-box;overflow:hidden;cursor:pointer;white-space:nowrap;text-align:center;border:1px solid rgba(255,255,255,0.16);background:rgba(8,9,10,0.34);color:#F2F3F0;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">{{ layoutName }}</button>
               <button onClick="{{ hidClick }}" onContextMenu="{{ diagToggle }}" onPointerDown="{{ hidHold.down }}" onPointerUp="{{ hidHold.up }}" onPointerLeave="{{ hidHold.up }}" onPointerCancel="{{ hidHold.up }}" title="{{ hidTitle }}" style="display:flex;align-items:center;justify-content:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:{{ deckBtnFs }};letter-spacing:0em;text-transform:uppercase;padding:{{ deckBtnPad }};min-height:{{ deckBtnH }};box-sizing:border-box;overflow:hidden;cursor:pointer;white-space:nowrap;text-align:center;flex:0 1 auto;min-width:0;white-space:nowrap;border:1px solid {{ hidBtnBorder }};background:{{ hidBtnBg }};color:{{ hidBtnFg }};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);"><span style="width:6px;height:6px;border-radius:50%;border:1px solid currentColor;background:{{ hidDot }};"></span>{{ hidLabel }}</button>
+              <button onClick="{{ midiClick }}" title="{{ midiTitle }}" style="display:flex;align-items:center;justify-content:center;gap:6px;font-family:'JetBrains Mono',monospace;font-size:{{ deckBtnFs }};letter-spacing:0em;text-transform:uppercase;padding:{{ deckBtnPad }};min-height:{{ deckBtnH }};box-sizing:border-box;overflow:hidden;cursor:pointer;white-space:nowrap;text-align:center;flex:0 1 auto;min-width:0;white-space:nowrap;border:1px solid {{ midiBtnBorder }};background:{{ midiBtnBg }};color:{{ midiBtnFg }};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);"><span style="width:6px;height:6px;border-radius:50%;border:1px solid currentColor;background:{{ midiDot }};"></span>{{ midiLabel }}</button>
               <button onClick="{{ outToggle }}" title="Clean image in a second window for the projector (O)" style="font-family:'JetBrains Mono',monospace;font-size:{{ deckBtnFs }};letter-spacing:0em;text-transform:uppercase;padding:{{ deckBtnPad }};min-height:{{ deckBtnH }};box-sizing:border-box;overflow:hidden;cursor:pointer;white-space:nowrap;text-align:center;flex:0 1 auto;min-width:0;border:1px solid {{ outBorder }};background:{{ outBg }};color:{{ outFg }};backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);">{{ outLabel }}</button>
               <button onClick="{{ hideChrome }}" title="Hide the menu (U). Double-tap or double-click the scene to bring it back" style="font-family:'JetBrains Mono',monospace;font-size:{{ deckBtnFs }};letter-spacing:0em;text-transform:uppercase;padding:{{ deckBtnPad }};min-height:{{ deckBtnH }};box-sizing:border-box;overflow:hidden;cursor:pointer;white-space:nowrap;text-align:center;min-width:0;border:1px solid rgba(255,255,255,0.16);background:rgba(8,9,10,0.34);color:#F2F3F0;">Hide</button>
               <button onClick="{{ gyroTap }}" title="Tilt the device to steer the fractal" style="font-family:'JetBrains Mono',monospace;font-size:{{ deckBtnFs }};letter-spacing:0em;text-transform:uppercase;padding:{{ deckBtnPad }};min-height:{{ deckBtnH }};box-sizing:border-box;overflow:hidden;cursor:pointer;white-space:nowrap;text-align:center;min-width:0;border:1px solid {{ gyroBorder }};background:{{ gyroBg }};color:{{ gyroFg }};">{{ gyroTag }}</button>
@@ -1760,6 +1787,18 @@ class Component extends DCLogic {
     // opened the wrong way, so the cause is named here and in diagnostics.
     this.fileOrigin = location.protocol === 'file:';
     this.state.hid = navigator.hid ? 'off' : 'unsupported';
+    // MIDI controller (the Mixtrack Pro 3 map, see midiIn).
+    this.midi = {acc:null, out:null, led:{}, pend:{}, vp:{}, sp:{}, roll:null, jog:[0,0], jm:[false,false],
+                 shift:[false,false], pitch:[[64,0],[64,0]], mem:{}};
+    this.state.midi = navigator.requestMIDIAccess ? 'off' : 'unsupported';
+    this.state.midiName = ''; this.state.midiMap = false;
+    // Already allowed on this site: reconnect without asking, so the
+    // controller works from the first frame of every session.
+    if(navigator.requestMIDIAccess && navigator.permissions && navigator.permissions.query){
+      setTimeout(() => {
+        navigator.permissions.query({name:'midi'}).then(r => { if(r.state === 'granted' && !this.midi.acc) this.midiConnect(true); }).catch(() => {});
+      }, 1200);
+    }
     this.state.imu = true;
     this.state.diag = false;
     this.state.glMsg = '';
@@ -3517,6 +3556,7 @@ class Component extends DCLogic {
     clearTimeout(this.loadGuard);
     clearInterval(this.bootTick);
     if(this.hid && this.hid.dev) this.disconnectHID();
+    if(this.midi && this.midi.acc) this.midiDisconnect();
     this.closeOut();
     window.removeEventListener('keydown', this.onKey);
     ['mousemove','mousedown','wheel','touchstart'].forEach(e=>window.removeEventListener(e,this.onActivity));
@@ -11605,6 +11645,255 @@ class Component extends DCLogic {
     this.setState({hid:'off'});
   }
 
+  // ---- MIDI: Numark Mixtrack Pro 3 ----
+  // The message numbers are the controller's own, as Mixxx documents them
+  // (res/controllers/Numark-Mixtrack-3.midi.xml and -scripts.js). The mixer
+  // and browse section send on channel 1 (0x90/0xB0), deck 1 on channel 2
+  // (0x91/0xB1), deck 2 on channel 3 (0x92/0xB2). Keys below are
+  // (status << 8) | data1. Absolute knobs and faders set a dial's base value;
+  // its automation keeps running on top.
+  MT3_KNOBS = {
+    0xB101:'morph', 0xB102:'detail', 0xB103:'speed', 0xB104:'iter',
+    0xB201:'ca',    0xB202:'cb',     0xB203:'cc',    0xB204:'spinr',
+    0xB105:'react', 0xB205:'lite',
+    0xB00A:'lit',   0xB009:'dof',    0xB008:'dpth'
+  };
+  // What each control does, for the map card. Same order as the hardware,
+  // top to bottom.
+  MT3_MAP = [
+    {t:'Left deck', rows:[
+      ['EQ high · mid · low', 'Morph · Detail · Speed'], ['Filter', 'Iter'], ['Line fader', 'React'],
+      ['Jog wheel', 'Zoom (shift: fine)'], ['Wheel button', 'Jog to camera roll'], ['Pitch fader', 'Video trail'],
+      ['Touch strip', 'Camera roll'], ['Beat knob', 'Video mode'],
+      ['Play', 'Autopilot'], ['Cue', 'Reset view'], ['Sync', 'Rotation on · off · reverse'], ['Tap', 'Zoom levels'],
+      ['Pitch bend − +', 'Zoom out · in'], ['Loop in · out', 'Palette − +'], ['Reloop', 'Mirror video'], ['Halve', 'Cycle automation'],
+      ['FX 1 · 2 · 3', 'Effect 35 · 70 · 100%'], ['Pads 1-4', 'Slots 1-4 (shift: save)'],
+      ['Load', 'Previous cue (shift: add cue)'], ['Headphones', 'Text on · off']]},
+    {t:'Mixer', rows:[
+      ['Crossfader', 'Video mix'], ['Master gain', 'Lights'], ['Cue mix', 'DOF'], ['Cue gain', 'Depth'],
+      ['Browse turn', 'Scene (shift: cue)'], ['Browse push', 'Randomize dials (shift: automation)'],
+      ['Meters', 'Bass · level']]},
+    {t:'Right deck', rows:[
+      ['EQ high · mid · low', 'Cst A · Cst B · Cst C'], ['Filter', 'Spin'], ['Line fader', 'Exposure'],
+      ['Jog wheel', 'Hue (shift: fine)'], ['Wheel button', 'Jog to speed'], ['Pitch fader', 'Effect amount'],
+      ['Touch strip', 'Palette'], ['Beat knob', 'Slot step'],
+      ['Play', 'Strobe'], ['Cue', 'Crossfade on · off'], ['Sync', 'Vertical spin'], ['Tap', 'Formula'],
+      ['Pitch bend − +', 'Scene − +'], ['Loop in · out', 'Message − +'], ['Reloop', 'Layout'], ['Halve', 'Shortcuts sheet'],
+      ['FX 1 · 2 · 3', 'DOF · Depth · Lights on · off'], ['Pads 1-4', 'Slots 5-8 (shift: save)'],
+      ['Load', 'Next cue (shift: add cue)'], ['Headphones', 'Hide the menu']]}
+  ];
+
+  async midiConnect(silent){
+    if(!navigator.requestMIDIAccess){ if(!silent) this.setState({midi:'unsupported'}); return; }
+    try{
+      const acc = await navigator.requestMIDIAccess({sysex:false});
+      const M = this.midi;
+      M.acc = acc;
+      acc.onstatechange = () => this.midiBind();
+      this.midiBind();
+    }catch(err){ if(!silent) this.setState({midi:'error'}); }
+  }
+  // Every input is listened to, so a controller plugged in mid-set is picked up
+  // (statechange calls this again). LEDs go to the Mixtrack's output if there is
+  // one; it starts from all-off and every light is re-sent.
+  midiBind(){
+    const M = this.midi, acc = M.acc; if(!acc) return;
+    const live = p => p.state !== 'disconnected';
+    const ins = [...acc.inputs.values()].filter(live), outs = [...acc.outputs.values()].filter(live);
+    for(const p of acc.inputs.values()) p.onmidimessage = live(p) ? this.onMidi : null;
+    const mt = p => /mixtrack/i.test(p.name || '');
+    const out = outs.find(mt) || null;
+    if(out !== M.out){
+      M.out = out; M.led = {};
+      if(out){ try{ out.send([0x90, 0x75, 0x00]); }catch(e){} }
+    }
+    const named = ins.find(mt) || ins[0];
+    this.setState({midi: ins.length ? 'on' : 'nodev', midiName: named ? (named.name || 'MIDI') : ''});
+  }
+  midiDisconnect(){
+    const M = this.midi;
+    if(M.out){ try{ M.out.send([0x90, 0x75, 0x00]); M.out.send([0xB0, 0x02, 0]); M.out.send([0xB0, 0x03, 0]); }catch(e){} }
+    if(M.acc){
+      M.acc.onstatechange = null;
+      for(const p of M.acc.inputs.values()) p.onmidimessage = null;
+    }
+    M.acc = null; M.out = null; M.led = {};
+    this.setState({midi:'off', midiName:'', midiMap:false});
+  }
+  onMidi = (e) => {
+    const d = e && e.data;
+    if(!d || d.length < 2) return;
+    let st = d[0], v = d.length > 2 ? d[2] : 0;
+    if((st & 0xF0) === 0x80){ st = 0x90 | (st & 0x0F); v = 0; }   // note off = note on, velocity 0
+    try{ this.midiIn(st, d[1], v); }catch(err){ console.error('midi:', err); }
+  };
+  midiIn(st, a, v){
+    const M = this.midi, key = (st << 8) | a;
+    const dial = this.MT3_KNOBS[key];
+    if(dial){ M.pend[dial] = v / 127; return; }
+    const ch = st & 0x0F, deck = ch === 1 ? 0 : (ch === 2 ? 1 : -1);
+    const shift = M.shift[0] || M.shift[1];
+    if((st & 0xF0) === 0xB0){
+      const rel = v >= 64 ? v - 128 : v;            // encoders: 1..63 one way, 65..127 the other
+      switch(key){
+        case 0xB007: M.vp.mix = v / 127; return;   // crossfader
+        case 0xB118: case 0xB218: M.pitch[deck][0] = v; break;   // pitch fader, 14-bit: MSB then LSB
+        case 0xB138: case 0xB238: M.pitch[deck][1] = v; break;
+        case 0xB111: case 0xB211: M.jog[deck] += rel; return;
+        case 0xB017: if(shift) this.cueStep(rel > 0 ? 1 : -1); else this.stepScene(rel > 0 ? 1 : -1); return;
+        case 0xB113: { const vm = this.E.VID_MODES.length; this.setVid({mode: (((this.state.vid.mode + (rel > 0 ? 1 : -1)) % vm) + vm) % vm}); return; }
+        case 0xB213: this.midiSlotStep(rel > 0 ? 1 : -1); return;
+        case 0xB11A: case 0xB11B: M.roll = v / 127; return;
+        case 0xB21A: case 0xB21B: {
+          const n = (this.E && this.E.PAL_NAMES) ? this.E.PAL_NAMES.length : 14;
+          M.sp.pal = Math.min(n - 1, Math.floor(v / 128 * n)); return;
+        }
+        default: return;
+      }
+      // Pitch faders land here: top of the travel is the high end.
+      const P = M.pitch[deck], f = Math.min(1, (P[0] * 128 + P[1]) / 16256);
+      if(deck === 0) M.vp.trail = f * 0.985; else M.sp.fx = f;
+      return;
+    }
+    if((st & 0xF0) !== 0x90) return;
+    if(a === 0x0B && deck >= 0){ M.shift[deck] = v > 0; return; }
+    if(v === 0) return;                              // everything below acts on press
+    if(st === 0x90){
+      if(a === 0x10 || a === 0x11){ if(shift) this.addCue(); else this.cueStep(a === 0x10 ? -1 : 1); }
+      else if(a === 0x12){ if(shift) this.randomizeMod(); else this.randomize(); }
+      else if(a === 0x0E) this.setState(s => ({txtOn: !s.txtOn}));
+      else if(a === 0x0F){
+        this.autoHidden = false;
+        this.setState(s => ({chrome: !s.chrome}), () => { this.pinned = this.state.chrome; clearTimeout(this.idleTimer); });
+      }
+      return;
+    }
+    if(deck < 0) return;
+    // Pads: hot cue, loop and sample modes send different notes; all of them
+    // are the eight slots, so whichever mode the pads are in they do the same.
+    const pad = a >= 0x1B && a <= 0x1E ? a - 0x1B : (a >= 0x17 && a <= 0x1A ? a - 0x17 : (a >= 0x20 && a <= 0x23 ? a - 0x20 : -1));
+    if(pad >= 0){ const i = deck * 4 + pad; if(shift) this.saveSlot(i); else this.recallSlot(i); return; }
+    const L = deck === 0;
+    const n = (this.E && this.E.PAL_NAMES) ? this.E.PAL_NAMES.length : 14;
+    const cyc = (x, seq) => seq[(seq.indexOf(x) + 1) % seq.length];
+    switch(a){
+      case 0x01: if(L) this.setState(s => ({auto: !s.auto})); else this.setState(s => ({strobe: s.strobe === false})); break;
+      case 0x03: if(L) this.resetView(); else this.setState(s => ({xfadeOn: s.xfadeOn === false})); break;
+      case 0x02: if(L) this.setState(s => ({spin: cyc(s.spin ?? 1, [1, 0, -1])})); else this.setState(s => ({vspin: cyc(s.vspin || 0, [0, 1, -1])})); break;
+      case 0x0A: if(L) this.setState(s => ({levels: !s.levels})); else this.setState(s => ({formula: !s.formula})); break;
+      case 0x06: M.jm[deck] = !M.jm[deck]; break;
+      case 0x04: case 0x05: {
+        const d = a === 0x05 ? 1 : -1;
+        if(L){ this.midiNudge('zoom', d * (this.is2D() ? 0.02 : 0.05)); }
+        else this.stepScene(d);
+        break;
+      }
+      case 0x13: case 0x14:
+        if(L){ const d = a === 0x14 ? 1 : -1; this.setState(s => ({pal: (((s.pal || 0) + d) % n + n) % n})); }
+        else this.cycleMsg(a === 0x14 ? 1 : -1);
+        break;
+      case 0x15:
+        if(L) this.setVid({flip: !this.state.vid.flip});
+        else { const o = ['deck', 'rail', 'minimal']; this.setState(s => ({layout: o[(o.indexOf(s.layout) + 1) % o.length]})); }
+        break;
+      case 0x16: if(L) this.cycleAll(1); else this.setState(s => ({help: !s.help})); break;
+      case 0x07: case 0x08: case 0x09: {
+        const i = a - 0x07;
+        if(L){ const lv = [0.35, 0.7, 1][i]; this.setState(s => ({fx: Math.abs((s.fx || 0) - lv) < 0.02 ? 0 : lv})); }
+        else {
+          const k = ['dof', 'dpth', 'lit'][i], cur = this.state.p[k] || 0;
+          if(cur > 0.01){ M.mem[k] = cur; M.pend[k] = 0; } else M.pend[k] = M.mem[k] || 0.6;
+        }
+        break;
+      }
+      default: break;
+    }
+    this.onActivity && this.onActivity();
+  }
+  midiSlotStep(d){
+    const filled = this.state.slots.map((s, i) => s ? i : -1).filter(i => i >= 0);
+    if(!filled.length) return;
+    const at = filled.indexOf(this.state.lastSlot);
+    this.recallSlot(filled[at < 0 ? 0 : ((at + d) % filled.length + filled.length) % filled.length]);
+  }
+  // Same clamping as the gamepad's nudge: hue wraps, free zoom is unbounded.
+  midiNudge(key, amt){
+    if(!amt) return;
+    if(key === 'zoom'){
+      if(this.is2D()) this.manual2D = true;
+      amt = this.zLoopPush(amt, false);
+      this.zHold = performance.now() + 420;
+    }
+    this.setState(s => {
+      let v = (s.p[key] ?? 0.5) + amt;
+      if(key === 'hue') v = ((v % 1) + 1) % 1;
+      else if(!(key === 'zoom' && this.zFree())) v = Math.min(1, Math.max(0, v));
+      else if(!this.zXF()) v = Math.max(0, v);
+      return {p: Object.assign({}, s.p, {[key]: v})};
+    });
+  }
+  // Once a frame: knob and fader values gathered since the last frame go in as
+  // one update (a knob turn sends a hundred messages a second), the jogs are
+  // applied, and the controller's lights and meters follow the app.
+  midiTick(dt){
+    const M = this.midi; if(!M || !M.acc) return;
+    const P = M.pend, ks = Object.keys(P);
+    if(ks.length){ M.pend = {}; this.setState(s => { const p = Object.assign({}, s.p); ks.forEach(k => { p[k] = P[k]; }); return {p}; }); }
+    if(Object.keys(M.vp).length){ const vp = M.vp; M.vp = {}; this.setVid(vp); }
+    if(Object.keys(M.sp).length){ const sp = M.sp; M.sp = {}; this.setState(sp); }
+    if(M.roll != null){
+      const r = M.roll - 0.5; M.roll = null;
+      this.cancelHome();
+      if(this.isCanvasScene()) this.scnRoll = r * 1.04; else this.cam.roll = r * Math.PI;
+    }
+    const fine = (M.shift[0] || M.shift[1]) ? 0.25 : 1;
+    if(M.jog[0]){
+      const n = M.jog[0] * fine; M.jog[0] = 0;
+      if(!M.jm[0]) this.midiNudge('zoom', n * (this.is2D() ? 0.0016 : 0.004));
+      else {
+        this.cancelHome();
+        if(this.isCanvasScene()) this.scnRoll = Math.max(-0.52, Math.min(0.52, (this.scnRoll || 0) + n * 0.004));
+        else this.cam.roll = (this.cam.roll || 0) + n * 0.006;
+      }
+    }
+    if(M.jog[1]){
+      const n = M.jog[1] * fine; M.jog[1] = 0;
+      if(!M.jm[1]) this.midiNudge('hue', n / 500); else this.midiNudge('speed', n / 400);
+    }
+    const out = M.out, now = performance.now();
+    if(!out || now - (M.ledT || 0) < 33) return;
+    M.ledT = now;
+    const s = this.state, L = {}, on = b => b ? 0x7F : 0;
+    L[0x900E] = on(s.txtOn); L[0x900F] = on(s.chrome === false);
+    L[0x9101] = on(s.auto); L[0x9201] = on(s.strobe !== false);
+    L[0x9203] = on(s.xfadeOn !== false);
+    L[0x9102] = on((s.spin ?? 1) !== 0); L[0x9202] = on((s.vspin || 0) !== 0);
+    L[0x910A] = on(s.levels); L[0x920A] = on(s.formula);
+    L[0x9106] = on(M.jm[0]); L[0x9206] = on(M.jm[1]);
+    L[0x9115] = on(s.vid && s.vid.flip);
+    [0.35, 0.7, 1].forEach((x, i) => { L[0x9107 + i] = on((s.fx || 0) >= x - 0.02); });
+    ['dof', 'dpth', 'lit'].forEach((k, i) => { L[0x9207 + i] = on((s.p[k] || 0) > 0.01); });
+    // Slots: lit when filled, the current one blinks (hot cue LEDs are on/off);
+    // the colored loop and sample pads show blue for filled, purple for current.
+    const blink = Math.floor(now / 380) % 2 === 0;
+    for(let d = 0; d < 2; d++) for(let i = 0; i < 4; i++){
+      const sl = d * 4 + i, filled = !!(s.slots && s.slots[sl]), cur = filled && s.lastSlot === sl;
+      const base = (0x91 + d) << 8;
+      L[base | (0x1B + i)] = cur ? on(blink) : on(filled);
+      L[base | (0x17 + i)] = L[base | (0x20 + i)] = cur ? 127 : (filled ? 32 : 0);
+    }
+    const A = this.a || {};
+    L[0xB002] = Math.round(82 * Math.min(1, A.bass || 0));
+    L[0xB003] = Math.round(82 * Math.min(1, A.loud || 0));
+    try{
+      for(const k in L){
+        if(M.led[k] === L[k]) continue;
+        M.led[k] = L[k];
+        out.send([k >> 8, k & 0xFF, L[k]]);
+      }
+    }catch(e){ M.out = null; }
+  }
+
   onHidReport(e){
     const d = e.data, H = this.hid;
     const base = e.reportId === 0x11 ? 2 : 0;
@@ -17202,6 +17491,7 @@ class Component extends DCLogic {
       this.stepHome(dt); this.clampPan();
       this.advanceClock(dt); this.musClock(dt); this.runQueued();
       this.stepFling(dt); this.readPad(dt); this.applyHID(dt);
+      try{ this.midiTick(dt); }catch(err){ console.error('midi tick:', err); }
       this.stepEff(dt);
       this.strobeStep(dt);
       const aR = this.a; this.a = this.aq;
@@ -17270,6 +17560,7 @@ class Component extends DCLogic {
     if(this.state.out) this.pumpOut();
     this.stepFling(dt); this.readPad(dt);
     this.applyHID(dt);
+    try{ this.midiTick(dt); }catch(err){ console.error('midi tick:', err); }
     this.updateDiag();
     // Fade length is now a setting. It was a fixed 0.55s time constant, which on
     // the warp modes is most of why they were hard to see: the warp is a small
@@ -18988,6 +19279,23 @@ class Component extends DCLogic {
       };
     };
     return {
+      midiLabel: s.midi==='on' ? (/mixtrack/i.test(s.midiName) ? 'mixtrack' : 'midi on') : (s.midi==='nodev' ? 'midi · none' : (s.midi==='unsupported' ? 'no midi' : (s.midi==='error' ? 'midi blocked' : 'midi'))),
+      midiDot: s.midi==='on' ? accent : 'transparent',
+      midiTitle: s.midi==='on' ? (s.midiName + ' connected. Click for the control map')
+        : (s.midi==='nodev' ? 'MIDI allowed, no controller found. Plug in the Mixtrack; it is picked up on its own. Click for the map'
+        : (s.midi==='unsupported' ? 'This browser has no Web MIDI. Use Chrome or Edge'
+        : (s.midi==='error' ? 'MIDI access was refused. Allow MIDI for this site in the address bar, then click again'
+        : 'Connect a MIDI controller (mapped for the Numark Mixtrack Pro 3)'))),
+      midiClick: () => { if(s.midi==='on' || s.midi==='nodev') this.setState(st=>({midiMap:!st.midiMap})); else if(s.midi!=='unsupported') this.midiConnect(false); },
+      midiBtnBorder: s.midi==='on' ? accent : (s.midi==='unsupported' ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.14)'),
+      midiBtnBg: s.midi==='on' ? this.accA(0.14) : (s.midi==='error' ? 'rgba(255,77,46,0.12)' : 'rgba(8,9,10,0.34)'),
+      midiBtnFg: s.midi==='on' ? accent : (s.midi==='unsupported' ? 'rgba(242,243,240,0.28)' : (s.midi==='error' ? '#FF8A6E' : 'rgba(242,243,240,0.55)')),
+      midiMapOn: !!s.midiMap,
+      midiMapTitle: (s.midiName || 'Mixtrack Pro 3') + ' · control map',
+      midiMapCols: this.MT3_MAP.map(c => ({t:c.t, rows:c.rows.map(r => ({c:r[0], a:r[1]}))})),
+      midiMapClose: () => this.setState({midiMap:false}),
+      midiMapStop: (e) => { if(e && e.stopPropagation) e.stopPropagation(); },
+      midiOff: () => this.midiDisconnect(),
       hidLabel: s.hid==='on' ? (s.imu ? 'imu · touch' : 'touch') : (s.hid==='unsupported' ? 'no hid' : (s.hid==='error' ? 'hid failed' : 'hid')),
       hidColor: s.hid==='on' ? accent : 'rgba(242,243,240,0.4)',
       hidDot: s.hid==='on' ? accent : 'transparent',
@@ -19601,7 +19909,7 @@ class Component extends DCLogic {
       // Top bar readouts: meters and the audio source on one row, tempo, note,
       // zoom, frame rate and the strobe tag on the next.
       topCols: s.narrow ? 'repeat(3,minmax(0,1fr))' : 'repeat(5,minmax(0,1fr))',
-      deckSysCols:  s.narrow ? 'repeat(4,minmax(0,1fr))' : 'repeat(9,minmax(0,1fr))',
+      deckSysCols:  s.narrow ? 'repeat(4,minmax(0,1fr))' : 'repeat(10,minmax(0,1fr))',
       deckHelpSpan:        'auto',
       deckCtlCols: s.narrow ? 'repeat(2,minmax(0,1fr))' : 'repeat(auto-fill,minmax(168px,1fr))',
       // The other two rows sized for a laptop: a 132px trim cell and a 240px
